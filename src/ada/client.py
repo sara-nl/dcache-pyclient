@@ -999,7 +999,6 @@ class AdaClient:
         Revocation is a last resort, e.g. when a macaroon has leaked. The
         best protection is to restrict a macaroon as much as possible
         when you obtain it (path, permissions, duration, IP addresses).
-        dCache also refuses macaroons derived from a revoked macaroon.
 
         You can only revoke macaroons that you obtained yourself.
         Authenticate as the same user: with the macaroon itself (if its

@@ -458,8 +458,8 @@ def parse_args() -> argparse.ArgumentParser:
         help="Revoke a macaroon, so that dCache refuses it from now on.",
         description="\n\n".join(textwrap.fill(paragraph, 79) for paragraph in (
             "Revoke a macaroon, e.g. because it has leaked. Within a few "
-            "seconds, dCache refuses the macaroon and any macaroon derived "
-            "from it. A tokenfile with the macaroon is renamed to "
+            "seconds, dCache refuses the macaroon. A tokenfile with the "
+            "macaroon is renamed to "
             "<name>.revoked.",
             "Revocation is a last resort. The best protection is to restrict "
             "a macaroon as much as possible when you obtain it, with "
