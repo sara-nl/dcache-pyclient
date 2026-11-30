@@ -244,3 +244,33 @@ class SSEEvent:
     cookie: Optional[str] = None
     #: The event data as received.
     raw_data: Optional[dict] = None  # type: ignore[type-arg]
+
+
+@dataclass(frozen=True)
+class MacaroonResult:
+    """A macaroon obtained with :meth:`~ada.client.AdaClient.get_macaroon`.
+
+    The macaroon and the link authorize anyone who has them, so they are
+    left out of the ``repr``, to keep them out of logs and tracebacks.
+    """
+
+    #: The macaroon, to use as a bearer token.
+    macaroon: str = field(repr=False)
+    #: URL of the WebDAV door that issued the macaroon, e.g.
+    #: ``"https://webdav.example.org:2880"``.
+    door: str
+    #: The dCache path the macaroon is restricted to.
+    path: str
+    #: True if ``path`` is the root of the macaroon (a ``root:``
+    #: caveat), False if it is a ``path:`` caveat.
+    chroot: bool
+    #: A link that opens ``path`` with the macaroon, e.g. in a browser.
+    link: str = field(repr=False)
+    #: The macaroon's caveats, as decoded by ADA (without the signature),
+    #: e.g. ``before``, ``path``, ``activity``, ``ip``, ``iid``.
+    properties: dict[str, str] = field(default_factory=dict)
+    #: When the macaroon expires; None if it has no ``before`` caveat.
+    expires: Optional[datetime] = None
+    #: The validity that was asked for, in seconds. dCache may have
+    #: given a shorter one: see ``expires``.
+    requested_seconds: int = 0

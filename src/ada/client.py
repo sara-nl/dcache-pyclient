@@ -27,6 +27,7 @@ from ada.models import (
     BulkRequestStatus,
     Checksum,
     FileInfo,
+    MacaroonResult,
     QuotaInfo,
     SpaceInfo,
     TransferResult,
@@ -34,6 +35,11 @@ from ada.models import (
 )
 from ada.services.checksum import ChecksumService
 from ada.services.labels import LabelService
+from ada.services.macaroon import (
+    DEFAULT_DURATION,
+    DEFAULT_PERMISSIONS,
+    MacaroonService,
+)
 from ada.services.namespace import NamespaceService
 from ada.services.staging import StagingService
 from ada.services.system import SystemService
@@ -181,6 +187,7 @@ class AdaClient:
         self.transfer = TransferService(
             self._api, namespace=self.namespace, checksums=self.checksums
         )
+        self.macaroons = MacaroonService(self._api, default_ip=self.config.macaroon_ip)
 
     # ---- Namespace Operations ----
 
@@ -896,6 +903,83 @@ class AdaClient:
             print(client.view_token().get("activity"))
         """
         return self.auth.view_token()
+
+    def get_macaroon(
+        self,
+        path: str,
+        permissions: str | list[str] = DEFAULT_PERMISSIONS,
+        duration: str = DEFAULT_DURATION,
+        ip: Optional[str | list[str]] = None,
+        chroot: bool = False,
+        max_upload: Optional[str | int] = None,
+    ) -> MacaroonResult:
+        """Obtain a macaroon from dCache, to share data or delegate access.
+
+        A macaroon is a bearer token that authorizes anyone who has it,
+        within its restrictions (caveats). Give it as few permissions,
+        as short a validity and as few client addresses as possible.
+        For risky properties, see
+        :func:`ada.services.macaroon.macaroon_warnings`.
+
+        The macaroon is issued by a WebDAV door, which is found
+        automatically. You can't use a macaroon to obtain a new one:
+        authenticate with an OIDC token, a netrc file or an X.509 proxy.
+
+        Args:
+            path: dCache path to restrict the macaroon to. Can start with
+                a WebDAV door URL, e.g.
+                ``"https://webdav.example.org:2880/pnfs/..."``, to use
+                that door.
+            permissions: Activities to allow, comma-separated or as a
+                list: ``DOWNLOAD``, ``UPLOAD``, ``DELETE``, ``MANAGE``,
+                ``LIST``, ``READ_METADATA``, ``UPDATE_METADATA``,
+                ``STAGE``, or ``ALL``.
+            duration: Validity, e.g. ``"30m"``, ``"12h"``, ``"7d"``,
+                ``"1d12h"`` or ISO 8601 ``"PT12H"``. ``m`` means minutes;
+                months and years are not supported. dCache may refuse a
+                validity that is longer than it allows.
+            ip: Client addresses and/or subnets that may use the
+                macaroon, comma-separated or as a list, e.g.
+                ``"192.0.2.0/24,2001:db8::/32"``; ``"auto"`` for this
+                system's public address(es). Defaults to the
+                ``macaroon_ip`` config setting, if set.
+            chroot: Make ``path`` the root directory of the macaroon (a
+                ``root:`` caveat), so paths are relative to it and the
+                directories above it are hidden. Otherwise, the macaroon
+                only gives access to ``path`` (a ``path:`` caveat).
+            max_upload: Maximum size of an uploaded file, in bytes or
+                with a unit, e.g. ``"10G"`` (10^9 bytes) or ``"10Gi"``
+                (2^30 bytes).
+
+        Returns:
+            The macaroon, a link to use it with, and its properties.
+
+        Raises:
+            AdaAuthError: If the client authenticates with a macaroon.
+            AdaValidationError: If an argument is invalid, e.g. an
+                unknown permission or an invalid duration.
+            AdaTransferError: If no WebDAV door is found.
+            AdaAuthenticationError: If dCache rejected the credentials.
+            AdaForbiddenError: If dCache refused to issue the macaroon
+                for the path.
+            AdaAPIError: If the door doesn't issue macaroons, or returns
+                another error.
+
+        Example::
+
+            result = client.get_macaroon(
+                "/pnfs/example.org/data/run1", permissions="DOWNLOAD,LIST",
+                duration="7d", ip="192.0.2.0/24")
+            print(result.link)
+        """
+        return self.macaroons.get_macaroon(
+            path,
+            permissions=permissions,
+            duration=duration,
+            ip=ip,
+            chroot=chroot,
+            max_upload=max_upload,
+        )
 
     # ---- Lifecycle ----
 

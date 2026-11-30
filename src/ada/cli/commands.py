@@ -6,9 +6,16 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import Optional
 
 from ada.client import AdaClient
 from ada.exceptions import AdaAPIError, AdaNotFoundError, AdaValidationError
+from ada.services.macaroon import (
+    check_tokenfile_target,
+    log_macaroon,
+    macaroon_warnings,
+    write_tokenfile,
+)
 from ada.cli.formatters import format_longlist, format_quota, format_space, format_space_groups, format_stat
 
 
@@ -205,6 +212,80 @@ def viewtoken(parsed_args) -> None:
             ip_status = client.auth.ip_caveat_status()
             if ip_status is not None:
                 print(f"IP caveat: {ip_status}")
+
+
+def getmacaroon(parsed_args) -> None:
+    """Obtain a macaroon and print it, print a link, or save it in a tokenfile.
+
+    Only the requested output goes to stdout, so that e.g.
+    ``export BEARER_TOKEN=$(ada-cli getmacaroon ...)`` works; the
+    properties, warnings and notes go to stderr.
+    """
+    output, outfile = _parse_macaroon_output(parsed_args.output)
+    if outfile:
+        check_tokenfile_target(outfile)
+
+    with __get_client__(parsed_args) as client:
+        result = client.get_macaroon(
+            parsed_args.path,
+            permissions=parsed_args.permissions,
+            duration=parsed_args.duration,
+            ip=parsed_args.ip,
+            chroot=parsed_args.chroot,
+            max_upload=parsed_args.max_file_size,
+        )
+        warnings = macaroon_warnings(result, client.auth)
+
+    print("Macaroon properties:", file=sys.stderr)
+    for key, value in result.properties.items():
+        print(f"  {key}: {value}", file=sys.stderr)
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
+    try:
+        logfile = log_macaroon(result)
+        print(
+            f"The properties (not the macaroon itself) are logged in {logfile}.",
+            file=sys.stderr,
+        )
+    except OSError as exc:
+        print(f"Warning: could not log the macaroon properties: {exc}", file=sys.stderr)
+
+    if output == "link":
+        print(
+            "Open the link in a private browser window, so that you're "
+            "authenticated by the macaroon only.",
+            file=sys.stderr,
+        )
+        print(result.link)
+    elif output == "tokenfile":
+        path = write_tokenfile(result, outfile)
+        print(f"Macaroon saved in tokenfile '{path}'.")
+    else:
+        print(result.macaroon)
+
+
+def _parse_macaroon_output(output: Optional[list[str]]) -> tuple[str, Optional[str]]:
+    """Check the --output arguments of getmacaroon.
+
+    Returns:
+        The output format, and the file name for ``tokenfile``.
+    """
+    if not output:
+        return "macaroon", None
+    kind, rest = output[0].lower(), output[1:]
+    if kind in ("macaroon", "link"):
+        if rest:
+            raise AdaValidationError(
+                f"--output {kind} takes no further arguments, got: {' '.join(rest)}"
+            )
+        return kind, None
+    if kind == "tokenfile":
+        if len(rest) != 1:
+            raise AdaValidationError("Use --output tokenfile FILE, with one file name.")
+        return kind, rest[0]
+    raise AdaValidationError(
+        f"Unknown output '{output[0]}'. Use macaroon, link, or tokenfile FILE."
+    )
 
 
 def _print_token_properties(properties: dict) -> None:
