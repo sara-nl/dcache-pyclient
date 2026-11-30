@@ -164,12 +164,15 @@ def ada_client(target_env):
 
 
 @pytest.fixture
-def raw_api_get(ada_client, target_env):
+def raw_api_get(ada_client):
     """GET from the dCache API directly, bypassing ADA's services.
 
     To check ADA's results against what dCache itself returns, e.g. so a
     bug that makes ADA return nothing isn't mistaken for "nothing there".
-    Only ADA's credentials and TLS settings are reused.
+    Only ADA's API URL, credentials and TLS settings are reused. The API
+    URL comes from ADA's config, which has no trailing slash: with the
+    one from the target environment file, ``api/v1/`` would give
+    ``api/v1//poolgroups``, which dCache answers with 404.
 
     Returns a function ``get(endpoint, params=None)`` that returns
     ``(status_code, json_or_None)``.
@@ -177,12 +180,13 @@ def raw_api_get(ada_client, target_env):
     import httpx
     from ada.api import build_ssl_kwargs
 
+    base = ada_client.config.api
     auth = ada_client.auth
     client = httpx.Client(timeout=30.0, **build_ssl_kwargs(auth, True))
 
     def get(endpoint, params=None):
         response = client.get(
-            f"{target_env['api']}/{endpoint}",
+            f"{base}/{endpoint}",
             params=params,
             headers={**auth.headers(), "Accept": "application/json"},
         )
