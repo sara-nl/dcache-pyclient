@@ -21,6 +21,7 @@ from ada.cli.commands import (
     download,
     viewtoken,
     getmacaroon,
+    revokemacaroon,
     setxattr,
     rmxattr,
     lsxattr,
@@ -395,7 +396,8 @@ def parse_args() -> argparse.ArgumentParser:
             "You can't use a macaroon to obtain a new one: authenticate with "
             "an OIDC token, --netrc/--netrcfile or --proxy/--proxyfile.",
             "The properties of the macaroon (not the macaroon itself) are "
-            "logged in ~/.ada/macaroons.log.",
+            "logged in ~/.ada/macaroons.log. If a macaroon leaks, revoke it "
+            "with 'ada-cli revokemacaroon'.",
             "For examples of how to use a macaroon (curl, rclone, browser), "
             "see the dCache User Guide, chapter 'Understanding macaroons': "
             "https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml",
@@ -449,6 +451,45 @@ def parse_args() -> argparse.ArgumentParser:
              "rclone config format, with remote NAME; usable with "
              "--tokenfile and with rclone. An existing tokenfile is "
              "overwritten.")
+
+    # revokemacaroon
+    parser_revokemacaroon = subparsers.add_parser(
+        'revokemacaroon',
+        help="Revoke a macaroon, so that dCache refuses it from now on.",
+        description="\n\n".join(textwrap.fill(paragraph, 79) for paragraph in (
+            "Revoke a macaroon, e.g. because it has leaked. Within a few "
+            "seconds, dCache refuses the macaroon and any macaroon derived "
+            "from it. A tokenfile with the macaroon is renamed to "
+            "<name>.revoked.",
+            "Revocation is a last resort. The best protection is to restrict "
+            "a macaroon as much as possible when you obtain it, with "
+            "--permissions, --duration and --ip of 'ada-cli getmacaroon'.",
+            "You can only revoke macaroons that you obtained yourself. "
+            "Without authentication options, ADA authenticates with the "
+            "macaroon itself. If its IP caveat doesn't allow this system, "
+            "authenticate as the same user with --netrc, --proxy or an OIDC "
+            "token. dCache limits how many macaroons you can revoke (by "
+            "default 100); a revoked macaroon no longer counts once it would "
+            "have expired anyway. An expired macaroon is not revoked: it "
+            "can't be used anymore anyway.",
+            "If you don't have the macaroon anymore, ask your dCache "
+            "administrators to revoke it by its Issue ID (iid). The Issue "
+            "IDs of the macaroons you obtained with ADA are in "
+            "~/.ada/macaroons.log. See the dCache User Guide, chapter "
+            "'Understanding macaroons': "
+            "https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml",
+        )),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser_revokemacaroon.set_defaults(func=revokemacaroon)
+    parser_revokemacaroon.add_argument(
+        "file",
+        nargs="?",
+        help="File with the macaroon to revoke: a tokenfile (e.g. from "
+             "'getmacaroon --output tokenfile'), or a file with only the "
+             "macaroon or a link with it. '-' reads it from stdin. Default: "
+             "the macaroon you authenticate with (--tokenfile, --token, or "
+             "your configuration).")
 
     # setxattr
     parser_setxattr = subparsers.add_parser(

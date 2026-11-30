@@ -28,6 +28,7 @@ from ada.models import (
     Checksum,
     FileInfo,
     MacaroonResult,
+    MacaroonRevocation,
     QuotaInfo,
     SpaceInfo,
     TransferResult,
@@ -989,6 +990,58 @@ class AdaClient:
             chroot=chroot,
             max_upload=max_upload,
         )
+
+    def revoke_macaroon(
+        self, macaroon: Optional[str] = None, door: Optional[str] = None
+    ) -> MacaroonRevocation:
+        """Revoke a macaroon, so that dCache refuses it from now on.
+
+        Revocation is a last resort, e.g. when a macaroon has leaked. The
+        best protection is to restrict a macaroon as much as possible
+        when you obtain it (path, permissions, duration, IP addresses).
+        dCache also refuses macaroons derived from a revoked macaroon.
+
+        You can only revoke macaroons that you obtained yourself.
+        Authenticate as the same user: with the macaroon itself (if its
+        IP caveat allows this system), or with an OIDC token, a netrc
+        file or an X.509 proxy. dCache limits how many macaroons a user
+        can revoke (by default 100); a revoked macaroon no longer counts
+        once it would have expired anyway.
+
+        An expired macaroon is not revoked: it can't be used anymore
+        anyway. A macaroon that was already revoked is reported as
+        revoked.
+
+        Args:
+            macaroon: The macaroon to revoke. Defaults to the macaroon
+                the client authenticates with.
+            door: The WebDAV door to send the request to, e.g.
+                ``"https://webdav.example.org:2880"``. Found
+                automatically if not given. The macaroon must have been
+                issued by the same dCache instance.
+
+        Returns:
+            The outcome, with ``status`` ``MacaroonRevocation.REVOKED``,
+            or ``MacaroonRevocation.EXPIRED`` if no request was sent.
+
+        Raises:
+            AdaValidationError: If no macaroon is given and the client
+                doesn't authenticate with one, or it is not a macaroon,
+                or it has no Issue ID (``iid`` caveat).
+            AdaTransferError: If no WebDAV door is found.
+            AdaAuthenticationError: If dCache rejected the credentials.
+            AdaForbiddenError: If the macaroon belongs to another user.
+            AdaAPIError: If dCache doesn't support revocation (HTTP 501),
+                the limit of revocations has been reached (HTTP 429 or
+                503), or dCache returned another error.
+
+        Example::
+
+            with AdaClient(tokenfile="~/macaroon.conf") as client:
+                result = client.revoke_macaroon()
+                print(f"Revoked macaroon {result.iid}")
+        """
+        return self.macaroons.revoke_macaroon(macaroon, door=door)
 
     # ---- Lifecycle ----
 

@@ -1,9 +1,14 @@
-"""Integration tests for getmacaroon (library and CLI).
+"""Integration tests for getmacaroon and revokemacaroon (library and CLI).
 
 A macaroon can't be obtained with a macaroon, so these tests need another
 authentication method in the target environment file: ``netrcfile`` (a
 netrc file with an entry for the API host) or ``tokenclient`` (an
 oidc-agent account). Without one, the tests are skipped.
+
+The revocation tests revoke a few short-lived macaroons per run. dCache
+limits how many macaroons a user can revoke (by default 100), but a
+revoked macaroon no longer counts once it would have expired anyway.
+The tests skip if the dCache instance doesn't support revocation.
 
 > pytest tests/integration/test_macaroon.py --target-env tests/env_test.json -v -rs
 """
@@ -14,13 +19,15 @@ import json
 import os
 import stat
 import subprocess
+import time
 import uuid
 
 import pytest
 
 from ada.auth import TokenAuth, decode_macaroon, is_macaroon
 from ada.client import AdaClient
-from ada.exceptions import AdaAuthError, AdaPathError
+from ada.exceptions import AdaAPIError, AdaAuthenticationError, AdaAuthError, AdaPathError
+from ada.models import MacaroonRevocation
 
 
 @pytest.fixture
@@ -139,3 +146,95 @@ class TestGetMacaroonCli:
             tmp_path,
         )
         assert "Warning: The macaroon has no IP caveat" in proc.stderr
+
+
+def _revoke(client, macaroon=None):
+    try:
+        return client.revoke_macaroon(macaroon)
+    except AdaAPIError as exc:
+        if exc.status_code in (405, 501):
+            pytest.skip(f"This dCache instance doesn't support revoking macaroons: {exc}")
+        raise
+
+
+class _Hidden(str):
+    """A macaroon that pytest doesn't show in tracebacks."""
+
+    def __repr__(self):
+        return "<macaroon>"
+
+
+def _assert_refused_as_revoked(target_env, testdir_path, macaroon):
+    """dCache refuses a revoked macaroon within a few seconds."""
+    macaroon = _Hidden(macaroon)
+    for _ in range(10):
+        try:
+            with AdaClient(api=target_env["api"], token=macaroon) as client:
+                client.list(testdir_path)
+        except AdaAuthenticationError as exc:
+            assert "has been revoked" in str(exc)
+            return
+        time.sleep(1)
+    pytest.fail("dCache still accepts the revoked macaroon after 10 seconds")
+
+
+class TestRevokeMacaroonLibrary:
+    def _get_macaroon(self, target_env, kwargs, testdir_path):
+        with AdaClient(api=target_env["api"], **kwargs) as client:
+            return _Hidden(client.get_macaroon(
+                testdir_path, permissions="LIST", duration="10min", ip="auto",
+            ).macaroon)
+
+    def test_revoke_with_other_credentials(self, target_env, non_macaroon_auth, testdir_path):
+        kwargs, _ = non_macaroon_auth
+        macaroon = self._get_macaroon(target_env, kwargs, testdir_path)
+        with AdaClient(api=target_env["api"], **kwargs) as client:
+            result = _revoke(client, macaroon)
+            assert result.status == MacaroonRevocation.REVOKED
+            assert result.iid == decode_macaroon(macaroon)["iid"]
+            # Revoking it again is fine
+            assert _revoke(client, macaroon).status == MacaroonRevocation.REVOKED
+        _assert_refused_as_revoked(target_env, testdir_path, macaroon)
+
+    def test_revoke_with_itself(self, target_env, non_macaroon_auth, testdir_path):
+        kwargs, _ = non_macaroon_auth
+        macaroon = self._get_macaroon(target_env, kwargs, testdir_path)
+        with AdaClient(api=target_env["api"], token=macaroon) as client:
+            assert _revoke(client).status == MacaroonRevocation.REVOKED
+        _assert_refused_as_revoked(target_env, testdir_path, macaroon)
+
+
+class TestRevokeMacaroonCli:
+    def test_revoke_tokenfile(self, target_env, non_macaroon_auth, testdir_path, tmp_path):
+        _, auth_args = non_macaroon_auth
+        env = {**os.environ, "HOME": str(tmp_path)}
+        env.pop("BEARER_TOKEN", None)
+        tokenfile = tmp_path / "share.conf"
+        subprocess.run(
+            ["ada-cli", *auth_args, "--api", target_env["api"], "getmacaroon", testdir_path,
+             "--permissions", "LIST", "--duration", "10min", "--ip", "auto",
+             "--output", "tokenfile", str(tokenfile)],
+            capture_output=True, text=True, env=env, check=True,
+        )
+        with AdaClient(api=target_env["api"], tokenfile=str(tokenfile)) as client:
+            macaroon = _Hidden(client.auth.token)
+
+        proc = subprocess.run(
+            ["ada-cli", "--api", target_env["api"], "revokemacaroon", str(tokenfile)],
+            capture_output=True, text=True, env=env,
+        )
+        if "does not support revoking macaroons" in proc.stderr:
+            pytest.skip("This dCache instance doesn't support revoking macaroons.")
+        assert proc.returncode == 0, proc.stderr
+        assert "has been revoked" in proc.stdout
+        assert macaroon not in proc.stdout + proc.stderr
+        assert not tokenfile.exists()
+        revoked = tmp_path / "share.conf.revoked"
+        assert revoked.exists()
+
+        logfile = tmp_path / ".ada" / "macaroons.log"
+        entry = json.loads(logfile.read_text().splitlines()[-1])
+        assert entry["iid"] == decode_macaroon(macaroon)["iid"]
+        assert "revoked" in entry
+
+        _assert_refused_as_revoked(target_env, testdir_path, macaroon)
