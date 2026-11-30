@@ -1,0 +1,151 @@
+# AGENTS.md
+
+Guidance for coding agents (and humans) working on this repository.
+For docstring style, see [CONTRIBUTING.md](CONTRIBUTING.md); it applies
+here too.
+
+## Project
+
+`dcache-pyclient` (ADA) is a Python client for [dCache](https://dcache.org/):
+a library (`ada.AdaClient`) and a CLI (`ada-cli`). It talks to the dCache
+REST API (`.../api/v1`) for metadata and data management, and to a WebDAV door for file
+content and obtaining macaroon bearer tokens. It is a Python port of the ADA bash script in
+[SpiderScripts](https://github.com/sara-nl/SpiderScripts).
+
+Layout:
+
+| Path | Contents |
+|---|---|
+| `src/ada/client.py` | `AdaClient`, the public library API |
+| `src/ada/api.py` | `DcacheAPI`: HTTP to the REST API, error mapping |
+| `src/ada/webdav.py` | WebDAV client for upload/download |
+| `src/ada/auth.py` | Authentication: token, tokenfile, oidc-agent, netrc, X.509 proxy; token checks |
+| `src/ada/config.py` | Config files, environment variables, precedence |
+| `src/ada/services/` | One service per area (namespace, checksum, staging, labels, xattr, ...) |
+| `src/ada/cli/` | `ada-cli`: argument parsing, commands, output formatting |
+| `src/ada/exceptions.py` | `AdaError` and its subclasses |
+| `src/ada/etc/ada.conf` | Bundled default config (everything commented out) |
+| `tests/unit/` | Unit tests, no network |
+| `tests/integration/` | Tests against a live dCache instance |
+| `docs/` | Sphinx documentation, published to GitHub Pages |
+
+## Setup
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -e . pytest flake8
+```
+
+## Checks
+
+Run what CI runs (`.github/workflows/unittest.yml`) before proposing a
+change:
+
+```
+.venv/bin/flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics
+.venv/bin/pytest tests/unit
+```
+
+CI tests Python 3.9 to 3.15. **Keep Python 3.9 working**: it is the system
+Python of RHEL 9, which many cluster users have. Use
+`from __future__ import annotations` for `X | Y` and `list[str]` in
+annotations, and avoid 3.10+ features at runtime (`match`,
+`X | Y` outside annotations, `zip(strict=...)`, etc.).
+
+### Integration tests
+
+These need a dCache instance and credentials, which only the maintainers
+have. Don't expect to run them unless the maintainer has set them up.
+
+```
+PATH=$PWD/.venv/bin:$PATH .venv/bin/pytest tests/integration --target-env tests/env_test.json -v -rs
+```
+
+- `tests/env.json` is the template for the target environment file;
+  the real ones (`tests/env_*.json`) are gitignored.
+- The tokenfile named there (`tokenfile_*.conf`) is gitignored. Never
+  commit it, print it, or paste its contents anywhere.
+- `ada-cli` must be on `PATH`, because the CLI tests run it as a
+  subprocess.
+- If the token has expired, the tests fail with `AdaTokenExpiredError`.
+  Ask the maintainer for a new one; don't work around it.
+- `-k` matches substrings: `-k Space` also selects `TestClassNamespace`.
+- Use `-rs` to see skip reasons. Tests that depend on server state (e.g.
+  whether quota is set) skip with a reason that says what was found.
+
+### Documentation
+
+```
+scripts/build_docs.sh -n                  # needs sphinx, sphinx_rtd_theme, myst_parser
+python scripts/check_docs_only.py main    # for docs-only changes: proves no code changed
+```
+
+## Conventions
+
+- **Line endings:** some files use CRLF (several modules in
+  `src/ada/services/`). Keep each file's existing line endings; don't
+  convert them as a side effect of an edit.
+- **Errors:** raise a subclass of `AdaError` from `exceptions.py`, not a
+  bare exception. Messages are for users: show the dCache path, not the
+  encoded API URL, and say how to fix the problem where possible.
+- **Synchronous HTTP:** ADA uses a sync `httpx.Client`. Keep the public
+  API synchronous (see #92 for plans on concurrency).
+- **HTTP/1.1:** dCache gives the reason for a 401 only in the HTTP/1.1
+  status line (`response.reason_phrase`, e.g. `macaroon login denied:
+  ... IP caveat ...`); the body is empty. Don't switch to HTTP/2, which
+  has no reason phrase.
+- **Config security:** config files decide where credentials are sent
+  (`api=`), so ADA refuses world-writable config files and credential
+  files readable by others. Don't weaken these checks. In tests, parse a
+  config file directly instead of relaxing the check.
+- **Config precedence**, lowest to highest: bundled `src/ada/etc/ada.conf`,
+  `/etc/ada.conf`, `~/.ada/ada.conf`, environment variables (`ada_*`),
+  command line arguments. The bundled file must not set real defaults
+  for `api` or credentials.
+- **Tests:** add unit tests for new behaviour. Ask the maintainer whether tests should be added for bug fixes. Prefer
+  `pytest.mark.parametrize` over copies of a test. A test should fail if
+  the feature breaks; check that it does (e.g. by temporarily breaking
+  the code) when it isn't obvious.
+- **Scope:** keep a change to what the issue asks. Mention other problems
+  you notice instead of fixing them in the same branch.
+
+## Git and GitHub workflow
+
+- Upstream is `sara-nl/dcache-pyclient`. Maintainers work from their own
+  fork and open pull requests to upstream `main`. 
+- Never commit directly to upstream.
+- One branch per issue, created from the latest upstream `main`, named
+  `<issue number>-<short-description>` (e.g. `79-not-found-path`).
+- Commit messages: a short imperative summary, a blank line, then why
+  the change was made. Add `Fixes #<issue>` when it closes an issue.
+- Don't commit, push, force-push, delete branches or open pull requests
+  without the maintainer's go-ahead. Never touch other people's branches.
+- Changes to `.github/workflows/` need a GitHub token with the `workflow`
+  scope; a push should be refused for that reason. Hand it to the maintainer.
+- Before starting on a branch, check with `git merge-tree` whether it is
+  likely to conflict with open pull requests.
+
+## dCache notes
+
+- REST API reference: `https://<host>:<port>/api/v1/swagger.json` (may
+  need authentication) and the
+  [dCache User Guide](https://dcache.org/manuals/UserGuide-current/).
+- `GET namespace/<dir>?children=true&checksum=true` returns the
+  checksums of all children in one request.
+- Labels are visible to all users of a dCache instance, together with
+  the file names. Extended attributes are not. Keep the warning about
+  this in the docs.
+- `GET usersession` only works with a dCache View browser session
+  cookie, not with tokens or passwords; use `GET user` instead.
+- Files that are only on tape (nearline) must be staged before
+  download; ADA refuses to download them, because dCache would otherwise
+  stage silently while the connection waits.
+- dCache instances are shared. Don't run load tests or unbounded
+  parallel requests against them.
+
+## Security and privacy
+
+- Never print, log or commit tokens, macaroons, passwords or proxy
+  certificates. When showing request results, leave out credentials.
+- Don't send maintainers' personal details (names, email addresses) to
+  outside services.
