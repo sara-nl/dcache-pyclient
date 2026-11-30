@@ -1009,8 +1009,8 @@ class AdaClient:
         once it would have expired anyway.
 
         An expired macaroon is not revoked: it can't be used anymore
-        anyway. A macaroon that was already revoked is reported as
-        revoked.
+        anyway. Neither is a macaroon that dCache already refuses as
+        revoked: ADA checks this first, with the macaroon itself.
 
         Args:
             macaroon: The macaroon to revoke. Defaults to the macaroon
@@ -1021,8 +1021,9 @@ class AdaClient:
                 issued by the same dCache instance.
 
         Returns:
-            The outcome, with ``status`` ``MacaroonRevocation.REVOKED``,
-            or ``MacaroonRevocation.EXPIRED`` if no request was sent.
+            The outcome, with ``status`` ``MacaroonRevocation.REVOKED``;
+            ``MacaroonRevocation.ALREADY_REVOKED`` if it was revoked
+            before; or ``MacaroonRevocation.EXPIRED`` if it has expired.
 
         Raises:
             AdaValidationError: If no macaroon is given and the client

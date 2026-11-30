@@ -283,12 +283,15 @@ class MacaroonResult:
 class MacaroonRevocation:
     """The outcome of :meth:`~ada.client.AdaClient.revoke_macaroon`."""
 
-    #: Revoked by this request (or already revoked before).
+    #: Revoked by this request.
     REVOKED = "revoked"
+    #: dCache already refused the macaroon as revoked, so it was not
+    #: revoked again.
+    ALREADY_REVOKED = "already revoked"
     #: The macaroon had already expired, so no request was sent.
     EXPIRED = "expired"
 
-    #: ``REVOKED`` or ``EXPIRED``.
+    #: ``REVOKED``, ``ALREADY_REVOKED`` or ``EXPIRED``.
     status: str
     #: The Issue ID of the macaroon (its ``iid`` caveat), which
     #: identifies it, e.g. in ``~/.ada/macaroons.log``.

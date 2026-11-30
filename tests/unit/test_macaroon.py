@@ -255,13 +255,23 @@ def test_decode_macaroon_includes_iid_and_max_upload():
 
 
 class Recorder:
-    """A MockTransport handler that records requests and returns a fixed response."""
+    """A MockTransport handler that records requests and returns a fixed response.
 
-    def __init__(self, response):
+    Requests to the REST API's ``user`` endpoint (the check whether a
+    macaroon was revoked) get ``user_response``, and are recorded
+    separately.
+    """
+
+    def __init__(self, response, user_response=None):
         self.response = response
+        self.user_response = user_response or httpx.Response(200, json={"status": "AUTHENTICATED"})
         self.requests = []
+        self.user_requests = []
 
     def __call__(self, request):
+        if request.url.path == "/api/v1/user":
+            self.user_requests.append(request)
+            return self.user_response
         self.requests.append(request)
         return self.response
 
@@ -293,8 +303,8 @@ class FakeAPI:
         return info
 
 
-def make_service(response, auth=None, default_ip=None, api=None):
-    recorder = Recorder(response)
+def make_service(response, auth=None, default_ip=None, user_response=None, api=None):
+    recorder = Recorder(response, user_response)
     api = api or FakeAPI(auth=auth)
     service = MacaroonService(
         api, default_ip=default_ip,
@@ -918,6 +928,10 @@ class TestRevokeMacaroon:
         assert request.headers["Authorization"] == "Bearer oidc-token-placeholder"
         assert json.loads(request.content) == {"macaroon": token}
         assert result.status == MacaroonRevocation.REVOKED
+        # First checked with the macaroon itself whether it was revoked before
+        [check] = recorder.user_requests
+        assert str(check.url) == "https://dcache.example.org:3880/api/v1/user"
+        assert check.headers["Authorization"] == f"Bearer {token}"
         assert result.iid == "xK3dqTbe"
         assert result.door == DOOR
         assert result.expires == datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -989,16 +1003,53 @@ class TestRevokeMacaroon:
             service.revoke_macaroon(make_macaroon())
 
     def test_already_revoked_when_authenticating_with_itself(self, no_discovery):
+        # If the check missed it, the revocation request tells it too
         token = make_macaroon()
         response = revocation_response(401, reason="Unauthorized", text=(
             "<html><head><title>Error 401 macaroon has been revoked</title></head></html>"))
         service, _ = make_service(response, auth=TokenAuth(token))
-        assert service.revoke_macaroon().status == MacaroonRevocation.REVOKED
+        assert service.revoke_macaroon().status == MacaroonRevocation.ALREADY_REVOKED
+
+    @pytest.mark.parametrize("user_response", [
+        httpx.Response(401, json={"message": "macaroon has been revoked", "status": "401"},
+                       extensions={"reason_phrase": b"Unauthorized"}),
+        httpx.Response(401, text="<title>Error 401 macaroon has been revoked</title>",
+                       extensions={"reason_phrase": b"Unauthorized"}),
+    ])
+    def test_already_revoked_is_not_revoked_again(self, no_discovery, user_response):
+        service, recorder = make_service(revocation_response(204), user_response=user_response)
+        result = service.revoke_macaroon(make_macaroon())
+        assert result.status == MacaroonRevocation.ALREADY_REVOKED
+        assert result.iid == "xK3dqTbe"
+        assert recorder.requests == []
+        no_discovery.assert_not_called()
+
+    @pytest.mark.parametrize("user_response", [
+        httpx.Response(401, extensions={"reason_phrase": b"macaroon login denied: Client "
+                                                         b"fails to match IP caveat"}),
+        httpx.Response(401, extensions={"reason_phrase": b"Unauthorized"}),
+        httpx.Response(500, text="oops"),
+    ])
+    def test_other_check_answers_revoke(self, no_discovery, user_response):
+        service, recorder = make_service(revocation_response(204), user_response=user_response)
+        assert service.revoke_macaroon(make_macaroon()).status == MacaroonRevocation.REVOKED
+        assert len(recorder.requests) == 1
+
+    def test_check_network_error_revokes(self, no_discovery):
+        def handler(request):
+            if request.url.path == "/api/v1/user":
+                raise httpx.ConnectError("no route")
+            return revocation_response(204)
+
+        service, _ = make_service(revocation_response(204))
+        service._http_client = httpx.Client(transport=httpx.MockTransport(handler))
+        assert service.revoke_macaroon(make_macaroon()).status == MacaroonRevocation.REVOKED
 
     def test_revoked_credentials_of_other_macaroon_is_an_error(self, no_discovery):
         response = revocation_response(401, reason="Unauthorized", text=(
             "<html><head><title>Error 401 macaroon has been revoked</title></head></html>"))
-        service, _ = make_service(response, auth=TokenAuth(make_macaroon(iid="other")))
+        service, _ = make_service(response, auth=TokenAuth(make_macaroon(iid="other")),
+                                  user_response=httpx.Response(200, json={}))
         with pytest.raises(AdaAuthenticationError, match="has been revoked"):
             service.revoke_macaroon(make_macaroon())
 
@@ -1108,6 +1159,23 @@ class TestRevokemacaroonCommand:
         assert token not in out.out + out.err
         logfile = tmp_path / ".ada" / "macaroons.log"
         assert json.loads(logfile.read_text())["iid"] == "xK3dqTbe"
+
+    def test_already_revoked(self, tmp_path, revoke_env, capsys):
+        revoke_env.client.status = MacaroonRevocation.ALREADY_REVOKED
+        path = _tokenfile(tmp_path, make_macaroon())
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+        out = capsys.readouterr().out
+        assert "had already been revoked" in out
+        assert "has been revoked at" not in out
+        # The tokenfile is still useless, so it is renamed; nothing new to log
+        assert (tmp_path / "share.conf.revoked").exists()
+        assert not (tmp_path / ".ada" / "macaroons.log").exists()
+
+    @pytest.mark.parametrize("name", ["share.conf.revoked", "share.conf.revoked.2"])
+    def test_revoked_file_is_not_renamed_again(self, tmp_path, revoke_env, name):
+        path = _tokenfile(tmp_path, make_macaroon(), name=name)
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+        assert sorted(p.name for p in tmp_path.glob("share*")) == [name]
 
     def test_file_with_other_credentials(self, tmp_path, revoke_env):
         token = make_macaroon()

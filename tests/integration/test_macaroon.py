@@ -192,9 +192,10 @@ class TestRevokeMacaroonLibrary:
             result = _revoke(client, macaroon)
             assert result.status == MacaroonRevocation.REVOKED
             assert result.iid == decode_macaroon(macaroon)["iid"]
-            # Revoking it again is fine
-            assert _revoke(client, macaroon).status == MacaroonRevocation.REVOKED
         _assert_refused_as_revoked(target_env, testdir_path, macaroon)
+        # ADA notices that it was revoked before
+        with AdaClient(api=target_env["api"], **kwargs) as client:
+            assert _revoke(client, macaroon).status == MacaroonRevocation.ALREADY_REVOKED
 
     def test_revoke_with_itself(self, target_env, non_macaroon_auth, testdir_path):
         kwargs, _ = non_macaroon_auth
@@ -238,3 +239,12 @@ class TestRevokeMacaroonCli:
         assert "revoked" in entry
 
         _assert_refused_as_revoked(target_env, testdir_path, macaroon)
+
+        # Revoking it again: ADA says it was already revoked
+        proc = subprocess.run(
+            ["ada-cli", "--api", target_env["api"], "revokemacaroon", str(revoked)],
+            capture_output=True, text=True, env=env,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert "had already been revoked" in proc.stdout
+        assert revoked.exists()  # not renamed again
