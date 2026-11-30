@@ -12,7 +12,32 @@ REST API (`.../api/v1`) for metadata and data management, and to a WebDAV door f
 content and obtaining macaroon bearer tokens. It is a Python port of the ADA bash script in
 [SpiderScripts](https://github.com/sara-nl/SpiderScripts).
 
-Layout:
+## Philosophy
+
+ADA makes the power of the dCache API available to dCache users, most
+of whom are not dCache experts. User-friendliness is a goal in itself,
+so keep these principles in mind with every change:
+
+- **Clear error messages.** Say what went wrong in terms the user
+  understands (the dCache path, not an encoded API URL), and preferably
+  what they can do themselves to fix it, e.g. which command to run or
+  which setting to change.
+- **Useful debug output.** The debug option should eventually give
+  enough information for a helpdesk or dCache admin to help the user
+  quickly: which server, path, authentication method and request were
+  used, and what dCache answered. Never include credentials.
+- **Fail early.** Validate as much as possible before doing the real
+  work, so a problem is reported right away instead of halfway through
+  or after a long wait. For example, ADA checks a token (expiry,
+  permissions, IP caveats) before using it.
+- **Prevent problems.** Don't let the user walk into trouble that ADA
+  can foresee. For example, ADA refuses to download a file that is only
+  on tape: dCache would stage it while the connection waits, which can
+  take hours, leads to timeouts, and staging files one by one is very
+  inefficient for the tape system. Instead, ADA tells the user to stage
+  the files first, in bulk.
+
+## Layout
 
 | Path | Contents |
 |---|---|
@@ -86,8 +111,8 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
   `src/ada/services/`). Keep each file's existing line endings; don't
   convert them as a side effect of an edit.
 - **Errors:** raise a subclass of `AdaError` from `exceptions.py`, not a
-  bare exception. Messages are for users: show the dCache path, not the
-  encoded API URL, and say how to fix the problem where possible.
+  bare exception. Write the message for the user (see
+  [Philosophy](#philosophy)).
 - **Synchronous HTTP:** ADA uses a sync `httpx.Client`. Keep the public
   API synchronous (see #92 for plans on concurrency).
 - **HTTP/1.1:** dCache gives the reason for a 401 only in the HTTP/1.1
