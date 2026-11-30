@@ -284,8 +284,7 @@ the dCache User Guide, chapter
 ### Revoking macaroons
 
 If a macaroon has leaked, or should stop working before it expires, you
-can revoke it. Within a few seconds, dCache refuses the macaroon and any
-macaroon derived from it:
+can revoke it. Within a few seconds, dCache refuses the macaroon:
 
 ```
 ada-cli --api <URL> revokemacaroon share.conf

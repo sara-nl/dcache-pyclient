@@ -363,7 +363,7 @@ def revokemacaroon(parsed_args) -> None:
               "Nothing more to do.")
     else:
         print(f"The macaroon has been revoked at {result.door}. Within a few "
-              "seconds, dCache refuses it and any macaroon derived from it.")
+              "seconds, dCache refuses it.")
     if tokenfile:
         _rename_revoked_tokenfile(tokenfile)
     if from_bearer_env:
