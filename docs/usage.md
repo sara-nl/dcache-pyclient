@@ -324,6 +324,9 @@ After revoking:
 - The revocation is logged in `~/.ada/macaroons.log`.
 
 ADA doesn't revoke an expired macaroon: it can't be used anymore anyway.
+Before revoking, ADA checks with the macaroon itself whether dCache
+already refuses it as revoked; if so, ADA tells you that it had already
+been revoked.
 dCache limits how many macaroons a user can revoke (by default 100). A
 revoked macaroon no longer counts once it would have expired anyway.
 

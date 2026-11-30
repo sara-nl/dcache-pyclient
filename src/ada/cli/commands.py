@@ -4,6 +4,7 @@ ADA CLI commands
 from __future__ import annotations
 
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -357,13 +358,19 @@ def revokemacaroon(parsed_args) -> None:
         _print_already_expired(expires)
         return
 
-    print(f"The macaroon has been revoked at {result.door}. Within a few "
-          "seconds, dCache refuses it and any macaroon derived from it.")
+    if result.status == MacaroonRevocation.ALREADY_REVOKED:
+        print("The macaroon had already been revoked: dCache refuses it. "
+              "Nothing more to do.")
+    else:
+        print(f"The macaroon has been revoked at {result.door}. Within a few "
+              "seconds, dCache refuses it and any macaroon derived from it.")
     if tokenfile:
         _rename_revoked_tokenfile(tokenfile)
     if from_bearer_env:
         print("Warning: $BEARER_TOKEN still holds the revoked macaroon. "
               "Remove it with: unset BEARER_TOKEN", file=sys.stderr)
+    if result.status == MacaroonRevocation.ALREADY_REVOKED:
+        return
     try:
         logfile = log_revocation(result)
         print(f"The revocation is logged in {logfile}.")
@@ -377,6 +384,8 @@ def _print_already_expired(expires: datetime) -> None:
 
 
 def _rename_revoked_tokenfile(tokenfile: Path) -> None:
+    if re.search(r"\.revoked(\.\d+)?$", tokenfile.name):
+        return  # renamed before
     try:
         target = rename_revoked_tokenfile(tokenfile)
     except OSError as exc:

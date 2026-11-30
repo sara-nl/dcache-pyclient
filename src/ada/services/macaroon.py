@@ -509,6 +509,11 @@ class MacaroonService:
             return MacaroonRevocation(
                 MacaroonRevocation.EXPIRED, iid, properties=properties, expires=expires,
             )
+        if self._is_revoked(macaroon):
+            logger.debug("Macaroon %s was already revoked; not revoking it again", iid)
+            return MacaroonRevocation(
+                MacaroonRevocation.ALREADY_REVOKED, iid, properties=properties, expires=expires,
+            )
         if door:
             door, _ = _split_door_and_path(door)
         else:
@@ -524,10 +529,39 @@ class MacaroonService:
             f"{door}/", {"macaroon": macaroon}, auth, _REVOCATION_CONTENT_TYPE
         )
         logger.debug("Macaroon revocation: HTTP %s %s", response.status_code, response.reason_phrase)
-        _check_revocation_response(response, door, auth, iid, self_auth)
-        return MacaroonRevocation(
-            MacaroonRevocation.REVOKED, iid, door=door, properties=properties, expires=expires,
+        already = _check_revocation_response(response, door, auth, iid, self_auth)
+        status = MacaroonRevocation.ALREADY_REVOKED if already else MacaroonRevocation.REVOKED
+        return MacaroonRevocation(status, iid, door=door, properties=properties, expires=expires)
+
+    def _is_revoked(self, macaroon: str) -> bool:
+        """Check whether dCache already refuses the macaroon as revoked.
+
+        dCache answers a revocation request the same way whether the
+        macaroon was revoked before or not, so ADA asks the REST API
+        about the user, with the macaroon itself. Any other answer, e.g.
+        a refusal because of the IP caveat, or a network error, counts
+        as not revoked.
+        """
+        macaroon_auth = TokenAuth(macaroon, source="the macaroon to revoke")
+        headers = dict(macaroon_auth.headers())
+        headers["Accept"] = "application/json"
+        client = self._http_client or httpx.Client(
+            timeout=30.0,
+            follow_redirects=False,
+            **build_ssl_kwargs(macaroon_auth, self._api.verify),
         )
+        try:
+            response = client.get(f"{self._api.base_url.rstrip('/')}/user", headers=headers)
+        except httpx.HTTPError as exc:
+            logger.debug("Could not check whether the macaroon was revoked: %s", exc)
+            return False
+        finally:
+            if client is not self._http_client:
+                client.close()
+        logger.debug("Revocation check: HTTP %s %s", response.status_code, response.reason_phrase)
+        if response.status_code != 401:
+            return False
+        return "revoked" in authentication_error(response, macaroon_auth).reason.lower()
 
     def _post(
         self,
@@ -659,11 +693,15 @@ def check_revocable(macaroon: str) -> tuple[dict[str, str], Optional[datetime]]:
 
 def _check_revocation_response(
     response: httpx.Response, door: str, auth: AuthProvider, iid: str, self_auth: bool
-) -> None:
-    """Raise an error if dCache didn't revoke the macaroon."""
+) -> bool:
+    """Raise an error if dCache didn't revoke the macaroon.
+
+    Returns:
+        True if the macaroon had already been revoked.
+    """
     status = response.status_code
     if 200 <= status < 300:
-        return
+        return False
     ask_admins = (
         "If the macaroon must be revoked, ask your dCache administrators; give "
         f"them its Issue ID ({iid})."
@@ -673,7 +711,7 @@ def _check_revocation_response(
         if self_auth and "revoked" in error.reason.lower():
             # dCache refuses the macaroon itself, because it was revoked before.
             logger.debug("Macaroon %s was already revoked", iid)
-            return
+            return True
         if self_auth and "ip caveat" in error.reason.lower():
             raise AdaAuthenticationError(
                 f"{error} The macaroon can't be used from this system to revoke "
