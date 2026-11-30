@@ -120,8 +120,10 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
   the change was made. Add `Fixes #<issue>` when it closes an issue.
 - Don't commit, push, force-push, delete branches or open pull requests
   without the maintainer's go-ahead. Never touch other people's branches.
-- Changes to `.github/workflows/` need a GitHub token with the `workflow`
-  scope; a push should be refused for that reason. Hand it to the maintainer.
+- Never push changes to `.github/workflows/` yourself. Propose the
+  change and hand it to the maintainer, who applies it. (The agent's
+  GitHub token deliberately lacks the `workflow` scope, so such a push
+  is refused anyway.)
 - Before starting on a branch, check with `git merge-tree` whether it is
   likely to conflict with open pull requests.
 
