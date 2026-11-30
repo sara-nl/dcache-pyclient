@@ -38,6 +38,7 @@ This will show the currently supported ADA commands:
     download            Download a file from dCache.
     viewtoken           Decode and show the properties of the current token.
     getmacaroon         Obtain a macaroon: a token to share data or delegate access.
+    revokemacaroon      Revoke a macaroon, so that dCache refuses it from now on.
     setxattr            Set extended attributes on a file.
     rmxattr             Remove one extended attribute, or all, from a file.
     lsxattr             List extended attributes of a file, or check a specific key.
@@ -279,6 +280,59 @@ is not logged, so the log can't be used to steal it.
 For more examples of how to use a macaroon (curl, rclone, browser), see
 the dCache User Guide, chapter
 [Understanding macaroons](https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml).
+
+### Revoking macaroons
+
+If a macaroon has leaked, or should stop working before it expires, you
+can revoke it. Within a few seconds, dCache refuses the macaroon and any
+macaroon derived from it:
+
+```
+ada-cli --api <URL> revokemacaroon share.conf
+```
+
+Revocation is a last resort. The best protection is to restrict a
+macaroon as much as possible when you obtain it (see above). Revocation
+needs a recent dCache version; if dCache doesn't support it, ADA tells
+you so.
+
+Which macaroon is revoked:
+
+- `revokemacaroon FILE`: the macaroon in `FILE`, a tokenfile (e.g. from
+  `getmacaroon --output tokenfile`), or a file with only the macaroon or
+  a link with it.
+- `revokemacaroon -`: the macaroon read from stdin. You can paste the
+  macaroon, a link with it, or a tokenfile, then press Ctrl-D. ADA
+  doesn't accept the macaroon itself as an argument, to keep it out of
+  your shell history.
+- `revokemacaroon` without a file: the macaroon you authenticate with
+  (`--tokenfile`, `--token`, or your configuration).
+
+You can only revoke macaroons that you obtained yourself. When you give
+a file or `-` without authentication options, ADA authenticates with the
+macaroon itself. If its IP caveat doesn't allow the system you run ADA
+on, authenticate as the same user in another way, e.g.
+`ada-cli --netrc --api <URL> revokemacaroon share.conf`.
+
+After revoking:
+
+- A tokenfile with the macaroon is renamed to `<name>.revoked` (or
+  `<name>.revoked.1`, etc.), so it isn't used by accident. It is not
+  removed, because it may contain other information.
+- If the macaroon was in `$BEARER_TOKEN`, ADA reminds you to remove it
+  with `unset BEARER_TOKEN`.
+- The revocation is logged in `~/.ada/macaroons.log`.
+
+ADA doesn't revoke an expired macaroon: it can't be used anymore anyway.
+dCache limits how many macaroons a user can revoke (by default 100). A
+revoked macaroon no longer counts once it would have expired anyway.
+
+If you don't have the macaroon anymore, ask your dCache administrators
+to revoke it by its Issue ID (`iid`). The Issue IDs of the macaroons you
+obtained with ADA are in `~/.ada/macaroons.log`.
+
+When you use a revoked macaroon, ADA shows dCache's reason, e.g.
+`macaroon has been revoked`.
 
 
 ### Using different authentication methods

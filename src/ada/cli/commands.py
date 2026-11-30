@@ -5,15 +5,23 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from ada.auth import TokenAuth, TokenFileAuth, is_macaroon, resolve_auth
 from ada.client import AdaClient
-from ada.exceptions import AdaAPIError, AdaNotFoundError, AdaValidationError
+from ada.config import load_config
+from ada.exceptions import AdaAPIError, AdaNotFoundError, AdaPathError, AdaValidationError
+from ada.models import MacaroonRevocation
 from ada.services.macaroon import (
+    check_revocable,
     check_tokenfile_target,
     log_macaroon,
+    log_revocation,
     macaroon_warnings,
+    read_macaroon_text,
+    rename_revoked_tokenfile,
     write_tokenfile,
 )
 from ada.cli.formatters import format_longlist, format_quota, format_space, format_space_groups, format_stat
@@ -288,6 +296,105 @@ def _parse_macaroon_output(output: Optional[list[str]]) -> tuple[str, Optional[s
     )
 
 
+def revokemacaroon(parsed_args) -> None:
+    """Revoke a macaroon: from a file, from stdin, or the one you authenticate with.
+
+    A tokenfile with the revoked macaroon is renamed to ``<name>.revoked``.
+    """
+    source = parsed_args.file
+    explicit_auth = any((
+        parsed_args.tokenfile, parsed_args.tokenclient, parsed_args.token,
+        parsed_args.netrcfile, parsed_args.netrc, parsed_args.proxyfile, parsed_args.proxy,
+    ))
+    door = None
+    tokenfile: Optional[Path] = None
+    from_bearer_env = False
+
+    if source:
+        if source == "-":
+            if sys.stdin.isatty():
+                print("Paste the macaroon, a link with it, or a tokenfile, "
+                      "then press Ctrl-D.", file=sys.stderr)
+            text = sys.stdin.read()
+        else:
+            tokenfile = Path(source).expanduser()
+            if not tokenfile.is_file():
+                raise AdaPathError(f"File '{tokenfile}' does not exist.")
+            text = tokenfile.read_text(encoding="utf-8")
+        macaroon, door = read_macaroon_text(text)
+    else:
+        if parsed_args.tokenclient or parsed_args.netrcfile or parsed_args.netrc \
+                or parsed_args.proxyfile or parsed_args.proxy:
+            raise AdaValidationError(
+                "Give the file with the macaroon to revoke, or '-' to read it from stdin."
+            )
+        auth = resolve_auth(**_auth_args(parsed_args), config=load_config())
+        if not (isinstance(auth, TokenAuth) and is_macaroon(auth.token)):
+            raise AdaValidationError(
+                f"You are authenticating with {auth.describe()}, not with a "
+                "macaroon. Give the file with the macaroon to revoke, or '-' "
+                "to read it from stdin."
+            )
+        macaroon = auth.token
+        if isinstance(auth, TokenFileAuth):
+            tokenfile = Path(auth.tokenfile)
+        from_bearer_env = parsed_args.token or auth.source == "$BEARER_TOKEN"
+
+    # Check the macaroon before creating the client, which would refuse
+    # an expired macaroon as credentials.
+    properties, expires = check_revocable(macaroon)
+    print("Macaroon properties:")
+    _print_token_properties(properties)
+    if expires and expires <= datetime.now(timezone.utc):
+        _print_already_expired(expires)
+        return
+
+    # Without other credentials, authenticate with the macaroon itself.
+    token = macaroon if source and not explicit_auth else None
+    with __get_client__(parsed_args, token=token) as client:
+        result = client.revoke_macaroon(macaroon, door=door)
+    if result.status == MacaroonRevocation.EXPIRED:  # expired just now
+        _print_already_expired(expires)
+        return
+
+    print(f"The macaroon has been revoked at {result.door}. Within a few "
+          "seconds, dCache refuses it and any macaroon derived from it.")
+    if tokenfile:
+        _rename_revoked_tokenfile(tokenfile)
+    if from_bearer_env:
+        print("Warning: $BEARER_TOKEN still holds the revoked macaroon. "
+              "Remove it with: unset BEARER_TOKEN", file=sys.stderr)
+    try:
+        logfile = log_revocation(result)
+        print(f"The revocation is logged in {logfile}.")
+    except OSError as exc:
+        print(f"Warning: could not log the revocation: {exc}", file=sys.stderr)
+
+
+def _print_already_expired(expires: datetime) -> None:
+    print(f"The macaroon has already expired ({expires:%Y-%m-%d %H:%M:%S %Z}), "
+          "so it can't be used anymore. There's no need to revoke it.")
+
+
+def _rename_revoked_tokenfile(tokenfile: Path) -> None:
+    try:
+        target = rename_revoked_tokenfile(tokenfile)
+    except OSError as exc:
+        print(f"Warning: could not rename tokenfile '{tokenfile}': {exc}. "
+              "The macaroon in it is no longer valid.", file=sys.stderr)
+        return
+    print(f"Renamed tokenfile '{tokenfile}' to '{target}', because the "
+          "macaroon in it is no longer valid.")
+    try:
+        configured = load_config().tokenfile
+    except Exception:  # only for a warning; the config was read before
+        configured = None
+    if configured and Path(configured).expanduser().resolve() == tokenfile.resolve():
+        print("Warning: your ADA configuration (tokenfile in ada.conf, or "
+              "$ada_tokenfile) refers to this file. Change it to another "
+              "tokenfile or authentication method.", file=sys.stderr)
+
+
 def _print_token_properties(properties: dict) -> None:
     for key, value in properties.items():
         print(f"  {key}: {value}")
@@ -453,8 +560,8 @@ def quota(parsed_args) -> None:
             print(line)
 
 
-def __get_client__(parsed_args):
-    """Create an AdaClient from the CLI context."""
+def _auth_args(parsed_args) -> dict:
+    """The authentication arguments for AdaClient or resolve_auth."""
 
     token = None
     if parsed_args.token:
@@ -473,15 +580,30 @@ def __get_client__(parsed_args):
     if parsed_args.proxy:
         proxy = ""
 
-    igtf = False if parsed_args.no_igtf else None
-
-    return AdaClient(
-        api=parsed_args.api,
+    return dict(
         token=token,
         tokenfile=parsed_args.tokenfile,
         tokenclient=parsed_args.tokenclient,
         netrc=netrc,
         proxy=proxy,
+    )
+
+
+def __get_client__(parsed_args, token: Optional[str] = None):
+    """Create an AdaClient from the CLI context.
+
+    Args:
+        parsed_args: The parsed command line.
+        token: Authenticate with this token, instead of the
+            authentication options.
+    """
+
+    auth = dict(token=token) if token else _auth_args(parsed_args)
+    igtf = False if parsed_args.no_igtf else None
+
+    return AdaClient(
+        api=parsed_args.api,
+        **auth,
         igtf=igtf,
         verify=(not parsed_args.no_verify),
         debug=parsed_args.debug,    # TODO: debug option does not work
