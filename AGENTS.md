@@ -164,6 +164,16 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
   this in the docs.
 - `GET usersession` only works with a dCache View browser session
   cookie, not with tokens or passwords; use `GET user` instead.
+- A dCache instance usually consists of many servers: the REST API,
+  the WebDAV doors and the pools often run on different hosts (test
+  instances may have them all on one host, which can be misleading).
+  Don't assume that they share a host, e.g. when looking up
+  credentials (#109).
+- A WebDAV door may redirect a transfer to a pool, on another host and
+  port, e.g. `https://pool.example.org:23512/<path>?dcache-http-uuid=...&dcache-http-ref=...`.
+  That URL itself authorizes the transfer, once: the pool needs no
+  credentials. Don't send credentials to the redirect target (#110). Doors
+  can also be configured to proxy the data instead of redirecting.
 - Files that are only on tape (nearline) must be staged before
   download; ADA refuses to download them, because dCache would otherwise
   stage silently while the connection waits.
