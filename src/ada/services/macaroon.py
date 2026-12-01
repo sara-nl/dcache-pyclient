@@ -794,12 +794,19 @@ def check_tokenfile_target(filename: str) -> Path:
     """
     path = Path(filename).expanduser()
     if path.is_dir():
-        raise AdaPathError(f"'{path}' is a directory. Give a name for the tokenfile.")
+        # Probably meant as the directory to put the tokenfile in.
+        directory = filename.rstrip("/")
+        raise AdaPathError(
+            f"'{directory or '/'}' is a directory. Give a name for the tokenfile, "
+            f"e.g. '{directory}/share'."
+        )
     if path.suffix.lower() != ".conf":
         # A recognisable name, e.g. for .gitignore; NAME.conf has remote NAME.
         path = path.with_name(path.name + ".conf")
     if path.is_dir():
-        raise AdaPathError(f"'{path}' is a directory. Give a name for the tokenfile.")
+        raise AdaPathError(
+            f"'{path}' is a directory. Give another name for the tokenfile."
+        )
     if path.exists() and not _looks_like_tokenfile(path):
         raise AdaPathError(
             f"'{path}' already exists and doesn't look like a tokenfile, so ADA "

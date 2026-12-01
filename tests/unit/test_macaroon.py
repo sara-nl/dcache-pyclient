@@ -697,13 +697,20 @@ class TestWriteTokenfile:
         assert path == tmp_path / "notes.conf"
         assert notes.read_text() == "important notes\nsecond line\n"
 
-    def test_refuses_directory(self, tmp_path):
-        with pytest.raises(AdaPathError, match="is a directory"):
-            write_tokenfile(make_result(), str(tmp_path))
+    @pytest.mark.parametrize("suffix", ["", "/"])
+    def test_refuses_directory(self, tmp_path, suffix):
+        # Probably meant as the directory to put it in: suggest a name there.
+        with pytest.raises(AdaPathError) as exc:
+            write_tokenfile(make_result(), f"{tmp_path}{suffix}")
+        assert str(exc.value) == (
+            f"'{tmp_path}' is a directory. Give a name for the tokenfile, "
+            f"e.g. '{tmp_path}/share'."
+        )
+        assert list(tmp_path.iterdir()) == []
 
     def test_refuses_directory_with_conf(self, tmp_path):
         (tmp_path / "share.conf").mkdir()
-        with pytest.raises(AdaPathError, match="share.conf' is a directory"):
+        with pytest.raises(AdaPathError, match="share.conf' is a directory. Give another name"):
             write_tokenfile(make_result(), str(tmp_path / "share"))
 
     def test_refuses_missing_directory(self, tmp_path):
