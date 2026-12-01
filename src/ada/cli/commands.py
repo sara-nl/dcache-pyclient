@@ -10,10 +10,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+import httpx
+
 from ada.auth import TokenAuth, TokenFileAuth, is_macaroon, resolve_auth
 from ada.client import AdaClient
 from ada.config import load_config
-from ada.exceptions import AdaAPIError, AdaNotFoundError, AdaPathError, AdaValidationError
+from ada.exceptions import (
+    AdaAPIError,
+    AdaAuthenticationError,
+    AdaError,
+    AdaNotFoundError,
+    AdaPathError,
+    AdaValidationError,
+)
 from ada.models import MacaroonRevocation
 from ada.services.macaroon import (
     check_revocable,
@@ -201,6 +210,10 @@ def viewtoken(parsed_args) -> None:
     Purely for inspection: an expired token is shown as such, but
     doesn't turn into an error, since viewing a token's properties
     doesn't require it to still be usable.
+
+    Whether a token is usable isn't in the token itself, e.g. whether
+    it was revoked, so unless ``--minimal`` is given, ADA also asks
+    dCache whether it accepts the token.
     """
 
     with __get_client__(parsed_args) as client:
@@ -215,12 +228,37 @@ def viewtoken(parsed_args) -> None:
                 print(f"Token source: {source}")
 
             # Status of token
-            print(f"Status: {client.auth.expiry_status()}")
+            expiry = client.auth.expiry_status()
+            print(f"Status: {expiry}")
 
             # IP caveat (macaroons only)
             ip_status = client.auth.ip_caveat_status()
             if ip_status is not None:
                 print(f"IP caveat: {ip_status}")
+
+            # Whether dCache accepts it, e.g. not if it has been revoked.
+            # Name the API: users may work with more than one dCache instance.
+            if not expiry.startswith("expired"):
+                print(f"dCache ({client.config.api}): {_dcache_token_status(client)}")
+
+
+# viewtoken only shows this, so don't wait as long as for real work.
+_TOKEN_CHECK_TIMEOUT = 10
+
+
+def _dcache_token_status(client) -> str:
+    """Ask dCache whether it accepts the client's token."""
+    try:
+        info = client.whoami(timeout=_TOKEN_CHECK_TIMEOUT)
+    except AdaAuthenticationError as exc:
+        return f"refuses the token: {exc.reason or exc}"
+    except httpx.TimeoutException:
+        return f"could not check (no answer within {_TOKEN_CHECK_TIMEOUT} seconds)"
+    except (AdaError, httpx.HTTPError) as exc:
+        return f"could not check ({exc})"
+    if info.status == "AUTHENTICATED":
+        return f"accepts the token (user {info.username})"
+    return f"doesn't accept the token (status: {info.status or 'unknown'})"
 
 
 def getmacaroon(parsed_args) -> None:

@@ -801,8 +801,12 @@ class AdaClient:
 
     # ---- System Information ----
 
-    def whoami(self) -> UserInfo:
+    def whoami(self, timeout: Optional[float] = None) -> UserInfo:
         """Show how dCache identifies you with the current credentials.
+
+        Args:
+            timeout: Seconds to wait for dCache, instead of the default
+                timeouts (30 seconds to connect, 300 for the answer).
 
         Returns:
             Your identity, with the status (``"AUTHENTICATED"`` when the
@@ -814,7 +818,7 @@ class AdaClient:
             info = client.whoami()
             print(info.status, info.username, info.home)
         """
-        return self.system.whoami()
+        return self.system.whoami(timeout=timeout)
 
     def dcache_versions(self) -> list[str]:
         """Get the dCache version(s) running on the server.

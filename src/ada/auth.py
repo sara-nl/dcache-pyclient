@@ -117,7 +117,7 @@ class AuthProvider(ABC):
         the status, even of an expired token.
 
         Returns:
-            E.g. ``"valid, expires in 2h 5m 0s"`` or
+            E.g. ``"not expired, expires in 2h 5m 0s"`` or
             ``"expired 3m 10s ago"``.
 
         Raises:
@@ -1044,7 +1044,7 @@ def describe_expiry(exp_unix: Optional[int]) -> str:
             unknown.
 
     Returns:
-        ``"valid, expires in <duration>"``, ``"expired <duration> ago"``,
+        ``"not expired, expires in <duration>"``, ``"expired <duration> ago"``,
         or ``"unknown (no expiration field found)"``.
     """
     if exp_unix is None or not isinstance(exp_unix, (int, float)):
@@ -1053,7 +1053,7 @@ def describe_expiry(exp_unix: Optional[int]) -> str:
     now = int(time.time())
     if now >= exp_unix:
         return f"expired {format_duration(now - exp_unix)} ago"
-    return f"valid, expires in {format_duration(exp_unix - now)}"
+    return f"not expired, expires in {format_duration(exp_unix - now)}"
 
 
 def validate_token(

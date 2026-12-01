@@ -192,6 +192,7 @@ class DcacheAPI:
         endpoint: str,
         params: Optional[dict[str, str]] = None,
         accept: str = "application/json",
+        timeout: Optional[float] = None,
     ) -> Any:
         """Send a GET request.
 
@@ -200,6 +201,10 @@ class DcacheAPI:
                 ``"namespace/%2Fpnfs%2Fdata"``.
             params: Query parameters.
             accept: Value of the Accept header.
+            timeout: Seconds to wait for the answer, instead of the
+                client's default timeouts. Connecting gets half of it
+                per address, so that a host with an IPv4 and an IPv6
+                address that both don't answer also takes no longer.
 
         Returns:
             The parsed JSON response, the response text if it isn't
@@ -215,9 +220,13 @@ class DcacheAPI:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         if self.debug:
             logger.debug("GET %s params=%s", url, params)
+        extra = {} if timeout is None else {
+            # httpx tries each address of the host with the full connect timeout.
+            "timeout": httpx.Timeout(timeout, connect=timeout / 2),
+        }
         response = self._client.get(
             url, headers=self._headers(accept=accept), params=params,
-            auth=self._httpx_auth(),
+            auth=self._httpx_auth(), **extra,
         )
         return self._handle_response(response)
 
