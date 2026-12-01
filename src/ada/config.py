@@ -49,6 +49,10 @@ class AdaConfig:
     #: Netrc file with a username and password (``netrcfile``,
     #: ``$ada_netrcfile``).
     netrcfile: Optional[str] = None
+    #: Default IP addresses and/or subnets for the IP caveat of new
+    #: macaroons, comma-separated (``macaroon_ip``, ``$ada_macaroon_ip``).
+    #: E.g. set by a sysadmin in ``/etc/ada.conf`` on a shared system.
+    macaroon_ip: Optional[str] = None
     #: Extra curl options of the Bash version. Not read from config
     #: files, and not used.
     curl_options: list[str] = field(default_factory=list)
@@ -85,7 +89,8 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     file only needs to set the values it wants to override. Then the
     environment variables (``ada_api``, ``ada_debug``,
     ``ada_channel_timeout``, ``ada_igtf``, ``ada_tokenfile``,
-    ``ada_tokenclient``, ``ada_netrcfile``) override the files.
+    ``ada_tokenclient``, ``ada_netrcfile``, ``ada_macaroon_ip``)
+    override the files.
 
     Args:
         paths: Config files to read, highest precedence first. Files
@@ -176,6 +181,8 @@ def _apply_config_value(config: AdaConfig, key: str, value: str) -> None:
         config.tokenclient = value
     elif key == "netrcfile":
         config.netrcfile = value
+    elif key == "macaroon_ip":
+        config.macaroon_ip = value
 
 
 def _apply_env_vars(config: AdaConfig) -> None:
@@ -197,3 +204,5 @@ def _apply_env_vars(config: AdaConfig) -> None:
             config.tokenclient = v
     if v := os.environ.get("ada_netrcfile"):
         config.netrcfile = v
+    if v := os.environ.get("ada_macaroon_ip"):
+        config.macaroon_ip = v

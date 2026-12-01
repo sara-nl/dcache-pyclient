@@ -17,6 +17,7 @@ The configuration options are:
 | `tokenclient` | string | — | Default OIDC client config to use (needs oidc-agent, precedence over netrcfile) |
 | `netrcfile` | string | — | Default netrc file path (precedence over proxy authentification)|
 | `igtf` | boolean | `true` | Use IGTF Grid certificates for proxy authentication |
+| `macaroon_ip` | string | — | Default IP caveat for `getmacaroon`: comma-separated IP addresses and/or subnets (overridden by `--ip`) |
 
 Note that the order of precedence for authentication is (high-to-low):
 ```
@@ -82,6 +83,7 @@ Environment variables override config file values. They are checked after loadin
 | `ada_tokenfile` | `tokenfile` | Token file path (precedence over tokenclient and ada_netrcfile)|
 | `ada_tokenclient` | `tokenclient` | OIDC client config (needs oidc-agent, precedence over ada_netrcfile)|
 | `ada_netrcfile` | `netrcfile` | Netrc file path (precedence over X509_USER_PROXY) |
+| `ada_macaroon_ip` | `macaroon_ip` | Default IP caveat for `getmacaroon` |
 | `BEARER_TOKEN` | — | Direct bearer token string (precedence over ada_tokenfile) |
 | `X509_USER_PROXY` | — | X.509 proxy file path |
 | `X509_CERT_DIR` | — | Grid certificate directory |

@@ -35,6 +35,8 @@ This will show the currently supported ADA commands:
     upload              Upload a local file to dCache.
     download            Download a file from dCache.
     viewtoken           Decode and show the properties of the current token.
+    getmacaroon         Obtain a macaroon: a token to share data or delegate access.
+    revokemacaroon      Revoke a macaroon, so that dCache refuses it from now on.
     setxattr            Set extended attributes on a file.
     rmxattr             Remove one extended attribute, or all, from a file.
     lsxattr             List extended attributes of a file, or check a specific key.
@@ -156,6 +158,141 @@ confidential information in a label.
 If you want to tag files without others seeing it, consider extended
 attributes instead (`setxattr`, `lsxattr`, `findxattr`). Unlike labels,
 they are not shown to every user of the dCache instance.
+
+
+## Obtaining macaroons
+
+A macaroon is a bearer token that dCache issues on request. It
+authorizes **anyone who has it**, within the restrictions (caveats) you
+give it. You can use it to share data with others, or to give a job or
+script only the access it needs.
+
+```
+ada-cli --netrc --api <URL> getmacaroon /pnfs/example.org/data/project \
+        --permissions DOWNLOAD,LIST --duration 7d --ip 192.0.2.0/24
+```
+
+Restrict a macaroon as much as possible, to limit the damage when it
+gets into the wrong hands:
+
+- `--permissions`: only the activities that are needed (default:
+  `DOWNLOAD,LIST`). Possible: `DOWNLOAD`, `UPLOAD`, `DELETE`, `MANAGE`
+  (rename/move), `LIST`, `READ_METADATA`, `UPDATE_METADATA`, `STAGE`, or
+  `ALL`.
+- `--duration`: as short as possible (default: `12h`). Use a number with
+  a unit `s`, `m` (minutes), `h`, `d` or `w` (e.g. `30m`, `7d`,
+  `1d12h`), or an ISO 8601 duration (e.g. `PT12H`). Months and years are
+  not supported. dCache may refuse a validity that is longer than it
+  allows.
+- `--ip`: the addresses or subnets where the macaroon will be used, e.g.
+  `192.0.2.0/24,2001:db8::/32`. A system may have both an IPv4 and an
+  IPv6 address; add both. `--ip auto` uses the public address(es) of the
+  system you run ADA on. You can combine it with other addresses, e.g.
+  `--ip auto,192.0.2.0/24` for a macaroon that works both on your own
+  system and on someone else's. A default can be set with `macaroon_ip` in
+  `ada.conf`, e.g. by a sysadmin in `/etc/ada.conf` for the subnets of the
+  local services; `--ip` overrides it.
+- `--chroot`: make the path the root directory of the macaroon, hiding
+  the directories above it.
+- `--max-file-size`: the maximum size of an uploaded file, e.g. `10G`
+  (10^9 bytes) or `10Gi` (2^30 bytes).
+
+A macaroon can't give more access than you have yourself. So ADA first
+checks the path, and refuses when it doesn't exist, when you have no
+access to it, or when you can't list it and the macaroon allows `LIST`.
+With `UPLOAD` or `MANAGE`, the path may be one that doesn't exist yet,
+as long as its directory does; ADA then warns, in case of a typo.
+
+ADA warns when a macaroon has no IP caveat, allows all activities, is
+valid for longer than one week, or stays valid after the OIDC token it
+was obtained with. Send macaroons only through private channels, not by
+email.
+
+You can't use a macaroon to obtain a new macaroon. Authenticate with an
+OIDC token (`--tokenfile` with an OIDC token, or `--tokenclient`), a
+username and password (`--netrc`, `--netrcfile`), or an X.509 proxy
+(`--proxy`, `--proxyfile`).
+
+With `--output` you choose what ADA gives you:
+
+- `macaroon` (default): only the macaroon is printed on stdout; the
+  properties and warnings go to stderr. So you can do
+  `export BEARER_TOKEN=$(ada-cli ... getmacaroon ...)`.
+- `link`: a link that opens the path with the macaroon, e.g. in a
+  browser. Open it in a private window, so that you're authenticated by
+  the macaroon only.
+- `tokenfile NAME`: the macaroon is saved in `NAME.conf`, in rclone
+  config format, with permissions 600. ADA adds `.conf` if `NAME`
+  doesn't end with it, so `share` and `share.conf` both give
+  `share.conf`. You can use it with `ada-cli --tokenfile share.conf`,
+  and with rclone, with the name as the remote name:
+  `rclone --config share.conf ls share:/pnfs/example.org/data/project`.
+  An existing tokenfile is overwritten, but ADA refuses to overwrite a
+  file that doesn't look like a tokenfile.
+
+ADA logs the properties of each macaroon you obtain, including its
+unique ID (`iid`), in `~/.ada/macaroons.log` (one JSON object per line;
+`jq . ~/.ada/macaroons.log` shows it more readably). The macaroon itself
+is not logged, so the log can't be used to steal it.
+
+For more examples of how to use a macaroon (curl, rclone, browser), see
+the dCache User Guide, chapter
+[Understanding macaroons](https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml).
+
+## Revoking macaroons
+
+If a macaroon has leaked, or should stop working before it expires, you
+can revoke it. Within a few seconds, dCache refuses the macaroon:
+
+```
+ada-cli --api <URL> revokemacaroon share.conf
+```
+
+Revocation is a last resort. The best protection is to restrict a
+macaroon as much as possible when you obtain it (see above). Revocation
+needs a recent dCache version; if dCache doesn't support it, ADA tells
+you so.
+
+Which macaroon is revoked:
+
+- `revokemacaroon FILE`: the macaroon in `FILE`, a tokenfile (e.g. from
+  `getmacaroon --output tokenfile`), or a file with only the macaroon or
+  a link with it.
+- `revokemacaroon -`: the macaroon read from stdin. You can paste the
+  macaroon, a link with it, or a tokenfile, then press Ctrl-D. ADA
+  doesn't accept the macaroon itself as an argument, to keep it out of
+  your shell history.
+- `revokemacaroon` without a file: the macaroon you authenticate with
+  (`--tokenfile`, `--token`, or your configuration).
+
+You can only revoke macaroons that you obtained yourself. When you give
+a file or `-` without authentication options, ADA authenticates with the
+macaroon itself. If its IP caveat doesn't allow the system you run ADA
+on, authenticate as the same user in another way, e.g.
+`ada-cli --netrc --api <URL> revokemacaroon share.conf`.
+
+After revoking:
+
+- A tokenfile with the macaroon is renamed to `<name>.revoked` (or
+  `<name>.revoked.1`, etc.), so it isn't used by accident. It is not
+  removed, because it may contain other information.
+- If the macaroon was in `$BEARER_TOKEN`, ADA reminds you to remove it
+  with `unset BEARER_TOKEN`.
+- The revocation is logged in `~/.ada/macaroons.log`.
+
+ADA doesn't revoke an expired macaroon: it can't be used anymore anyway.
+Before revoking, ADA checks with the macaroon itself whether dCache
+already refuses it as revoked; if so, ADA tells you that it had already
+been revoked.
+dCache limits how many macaroons a user can revoke (by default 100). A
+revoked macaroon no longer counts once it would have expired anyway.
+
+If you don't have the macaroon anymore, ask your dCache administrators
+to revoke it by its Issue ID (`iid`). The Issue IDs of the macaroons you
+obtained with ADA are in `~/.ada/macaroons.log`.
+
+When you use a revoked macaroon, ADA shows dCache's reason, e.g.
+`macaroon has been revoked`.
 
 
 ## Using authentication methods

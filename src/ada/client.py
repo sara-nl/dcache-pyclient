@@ -27,6 +27,8 @@ from ada.models import (
     BulkRequestStatus,
     Checksum,
     FileInfo,
+    MacaroonResult,
+    MacaroonRevocation,
     QuotaInfo,
     SpaceInfo,
     TransferResult,
@@ -34,6 +36,11 @@ from ada.models import (
 )
 from ada.services.checksum import ChecksumService
 from ada.services.labels import LabelService
+from ada.services.macaroon import (
+    DEFAULT_DURATION,
+    DEFAULT_PERMISSIONS,
+    MacaroonService,
+)
 from ada.services.namespace import NamespaceService
 from ada.services.staging import StagingService
 from ada.services.system import SystemService
@@ -181,6 +188,7 @@ class AdaClient:
         self.transfer = TransferService(
             self._api, namespace=self.namespace, checksums=self.checksums
         )
+        self.macaroons = MacaroonService(self._api, default_ip=self.config.macaroon_ip)
 
     # ---- Namespace Operations ----
 
@@ -793,8 +801,12 @@ class AdaClient:
 
     # ---- System Information ----
 
-    def whoami(self) -> UserInfo:
+    def whoami(self, timeout: Optional[float] = None) -> UserInfo:
         """Show how dCache identifies you with the current credentials.
+
+        Args:
+            timeout: Seconds to wait for dCache, instead of the default
+                timeouts (30 seconds to connect, 300 for the answer).
 
         Returns:
             Your identity, with the status (``"AUTHENTICATED"`` when the
@@ -806,7 +818,7 @@ class AdaClient:
             info = client.whoami()
             print(info.status, info.username, info.home)
         """
-        return self.system.whoami()
+        return self.system.whoami(timeout=timeout)
 
     def dcache_versions(self) -> list[str]:
         """Get the dCache version(s) running on the server.
@@ -896,6 +908,144 @@ class AdaClient:
             print(client.view_token().get("activity"))
         """
         return self.auth.view_token()
+
+    def get_macaroon(
+        self,
+        path: str,
+        permissions: str | list[str] = DEFAULT_PERMISSIONS,
+        duration: str = DEFAULT_DURATION,
+        ip: Optional[str | list[str]] = None,
+        chroot: bool = False,
+        max_upload: Optional[str | int] = None,
+    ) -> MacaroonResult:
+        """Obtain a macaroon from dCache, to share data or delegate access.
+
+        A macaroon is a bearer token that authorizes anyone who has it,
+        within its restrictions (caveats). Give it as few permissions,
+        as short a validity and as few client addresses as possible.
+        For risky properties, see
+        :func:`ada.services.macaroon.macaroon_warnings`.
+
+        ADA first checks that the path exists and that you have access
+        to it yourself, because a macaroon can't give more access than
+        its owner has.
+
+        The macaroon is issued by a WebDAV door, which is found
+        automatically. You can't use a macaroon to obtain a new one:
+        authenticate with an OIDC token, a netrc file or an X.509 proxy.
+
+        Args:
+            path: dCache path to restrict the macaroon to. Can start with
+                a WebDAV door URL, e.g.
+                ``"https://webdav.example.org:2880/pnfs/..."``, to use
+                that door.
+            permissions: Activities to allow, comma-separated or as a
+                list: ``DOWNLOAD``, ``UPLOAD``, ``DELETE``, ``MANAGE``,
+                ``LIST``, ``READ_METADATA``, ``UPDATE_METADATA``,
+                ``STAGE``, or ``ALL``.
+            duration: Validity, e.g. ``"30m"``, ``"12h"``, ``"7d"``,
+                ``"1d12h"`` or ISO 8601 ``"PT12H"``. ``m`` means minutes;
+                months and years are not supported. dCache may refuse a
+                validity that is longer than it allows.
+            ip: Client addresses and/or subnets that may use the
+                macaroon, comma-separated or as a list, e.g.
+                ``"192.0.2.0/24,2001:db8::/32"``; ``"auto"`` for this
+                system's public address(es), also combined with others,
+                e.g. ``"auto,192.0.2.0/24"``. Defaults to the
+                ``macaroon_ip`` config setting, if set.
+            chroot: Make ``path`` the root directory of the macaroon (a
+                ``root:`` caveat), so paths are relative to it and the
+                directories above it are hidden. Otherwise, the macaroon
+                only gives access to ``path`` (a ``path:`` caveat).
+            max_upload: Maximum size of an uploaded file, in bytes or
+                with a unit, e.g. ``"10G"`` (10^9 bytes) or ``"10Gi"``
+                (2^30 bytes).
+
+        Returns:
+            The macaroon, a link to use it with, and its properties.
+
+        Raises:
+            AdaAuthError: If the client authenticates with a macaroon.
+            AdaValidationError: If an argument is invalid, e.g. an
+                unknown permission or an invalid duration.
+            AdaTransferError: If no WebDAV door is found.
+            AdaAuthenticationError: If dCache rejected the credentials.
+            AdaPathError: If the path doesn't exist. With ``UPLOAD`` or
+                ``MANAGE``, which can create it, only its directory must
+                exist; the result's ``path_exists`` is then False.
+            AdaForbiddenError: If you have no access to the path yourself
+                (or can't list it, when asking for ``LIST``), or dCache
+                refused to issue the macaroon for the path.
+            AdaAPIError: If the door doesn't issue macaroons, or returns
+                another error.
+
+        Example::
+
+            result = client.get_macaroon(
+                "/pnfs/example.org/data/run1", permissions="DOWNLOAD,LIST",
+                duration="7d", ip="192.0.2.0/24")
+            print(result.link)
+        """
+        return self.macaroons.get_macaroon(
+            path,
+            permissions=permissions,
+            duration=duration,
+            ip=ip,
+            chroot=chroot,
+            max_upload=max_upload,
+        )
+
+    def revoke_macaroon(
+        self, macaroon: Optional[str] = None, door: Optional[str] = None
+    ) -> MacaroonRevocation:
+        """Revoke a macaroon, so that dCache refuses it from now on.
+
+        Revocation is a last resort, e.g. when a macaroon has leaked. The
+        best protection is to restrict a macaroon as much as possible
+        when you obtain it (path, permissions, duration, IP addresses).
+
+        You can only revoke macaroons that you obtained yourself.
+        Authenticate as the same user: with the macaroon itself (if its
+        IP caveat allows this system), or with an OIDC token, a netrc
+        file or an X.509 proxy. dCache limits how many macaroons a user
+        can revoke (by default 100); a revoked macaroon no longer counts
+        once it would have expired anyway.
+
+        An expired macaroon is not revoked: it can't be used anymore
+        anyway. Neither is a macaroon that dCache already refuses as
+        revoked: ADA checks this first, with the macaroon itself.
+
+        Args:
+            macaroon: The macaroon to revoke. Defaults to the macaroon
+                the client authenticates with.
+            door: The WebDAV door to send the request to, e.g.
+                ``"https://webdav.example.org:2880"``. Found
+                automatically if not given. The macaroon must have been
+                issued by the same dCache instance.
+
+        Returns:
+            The outcome, with ``status`` ``MacaroonRevocation.REVOKED``;
+            ``MacaroonRevocation.ALREADY_REVOKED`` if it was revoked
+            before; or ``MacaroonRevocation.EXPIRED`` if it has expired.
+
+        Raises:
+            AdaValidationError: If no macaroon is given and the client
+                doesn't authenticate with one, or it is not a macaroon,
+                or it has no Issue ID (``iid`` caveat).
+            AdaTransferError: If no WebDAV door is found.
+            AdaAuthenticationError: If dCache rejected the credentials.
+            AdaForbiddenError: If the macaroon belongs to another user.
+            AdaAPIError: If dCache doesn't support revocation (HTTP 501),
+                the limit of revocations has been reached (HTTP 429 or
+                503), or dCache returned another error.
+
+        Example::
+
+            with AdaClient(tokenfile="~/macaroon.conf") as client:
+                result = client.revoke_macaroon()
+                print(f"Revoked macaroon {result.iid}")
+        """
+        return self.macaroons.revoke_macaroon(macaroon, door=door)
 
     # ---- Lifecycle ----
 
