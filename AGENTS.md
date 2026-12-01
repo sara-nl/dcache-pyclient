@@ -72,13 +72,14 @@ change:
 ```
 
 **Platforms:** ADA is meant for Linux, in particular cluster login
-nodes (e.g. the RHEL 9 family), and should also work on macOS. Windows
-is not supported: the config security checks rely on Unix file
+nodes (e.g. EL 9), and should also work on macOS.
+ADA should support EL 10 systems because they will be mainstream soon.
+Windows is not supported: the config security checks rely on Unix file
 permissions. CI only tests on Linux. Don't add platform-specific code
 without keeping Linux and macOS working.
 
 CI tests Python 3.9 to 3.15. **Keep Python 3.9 working**: it is the system
-Python of the RHEL 9 family, which many cluster users have. Use
+Python of EL 9, which many cluster users have. Use
 `from __future__ import annotations` for `X | Y` and `list[str]` in
 annotations, and avoid 3.10+ features at runtime (`match`,
 `X | Y` outside annotations, `zip(strict=...)`, etc.).
@@ -149,7 +150,7 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 ## Git and GitHub workflow
 
 - Upstream is `sara-nl/dcache-pyclient`. Maintainers work from their own
-  fork and open pull requests to upstream `main`. 
+  fork and open pull requests to upstream `main`.
 - Never commit directly to upstream.
 - One branch per issue, created from the latest upstream `main`, named
   `<issue number>-<short-description>` (e.g. `79-not-found-path`).
@@ -170,8 +171,12 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 ## dCache notes
 
 - REST API reference: `https://<host>:<port>/api/v1/swagger.json` (may
-  need authentication) and the
-  [dCache User Guide](https://dcache.org/manuals/UserGuide-current/).
+  need authentication).
+- dCache documentation: <https://dcache.org/documentation/>. The User
+  Guide is the manual for users; The Book is the manual for dCache
+  admins. Both are numbered like the dCache release they belong to.
+  ADA must support the Golden Releases (dCache's long-term supported
+  releases) and keep supporting them as long as they are supported.
 - `GET namespace/<dir>?children=true&checksum=true` returns the
   checksums of all children in one request.
 - Labels are visible to all users of a dCache instance, together with
