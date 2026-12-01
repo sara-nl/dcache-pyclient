@@ -671,15 +671,40 @@ class TestWriteTokenfile:
 
     @pytest.mark.parametrize("old_content", ["important notes\nsecond line\n", "two words\n"])
     def test_refuses_other_file(self, tmp_path, old_content):
-        target = tmp_path / "notes.txt"
+        target = tmp_path / "notes.conf"
         target.write_text(old_content)
         with pytest.raises(AdaPathError, match="doesn't look like a tokenfile"):
             write_tokenfile(make_result(), str(target))
         assert target.read_text() == old_content
 
+    @pytest.mark.parametrize("name, filename, remote", [
+        ("share", "share.conf", "share"),
+        ("share.conf", "share.conf", "share"),
+        ("share.CONF", "share.CONF", "share"),
+        ("share.txt", "share.txt.conf", "share.txt"),
+        ("my share", "my share.conf", "my_share"),
+    ])
+    def test_adds_conf(self, tmp_path, name, filename, remote):
+        path = write_tokenfile(make_result(), str(tmp_path / name))
+        assert path == tmp_path / filename
+        assert path.read_text().startswith(f"[{remote}]\n")
+        assert sorted(p.name for p in tmp_path.iterdir()) == [filename]
+
+    def test_other_file_without_conf_untouched(self, tmp_path):
+        notes = tmp_path / "notes"
+        notes.write_text("important notes\nsecond line\n")
+        path = write_tokenfile(make_result(), str(notes))
+        assert path == tmp_path / "notes.conf"
+        assert notes.read_text() == "important notes\nsecond line\n"
+
     def test_refuses_directory(self, tmp_path):
         with pytest.raises(AdaPathError, match="is a directory"):
             write_tokenfile(make_result(), str(tmp_path))
+
+    def test_refuses_directory_with_conf(self, tmp_path):
+        (tmp_path / "share.conf").mkdir()
+        with pytest.raises(AdaPathError, match="share.conf' is a directory"):
+            write_tokenfile(make_result(), str(tmp_path / "share"))
 
     def test_refuses_missing_directory(self, tmp_path):
         with pytest.raises(AdaPathError, match="does not exist"):
@@ -772,14 +797,14 @@ class TestGetmacaroonCommand:
     def test_tokenfile(self, tmp_path, monkeypatch, capsys):
         result = make_result()
         target = tmp_path / "share.conf"
-        out = _run_getmacaroon(_cli_args(output=["tokenfile", str(target)]), result,
-                               tmp_path, monkeypatch, capsys)
+        out = _run_getmacaroon(_cli_args(output=["tokenfile", str(tmp_path / "share")]),
+                               result, tmp_path, monkeypatch, capsys)
         assert result.macaroon not in out.out
-        assert str(target) in out.out
+        assert f"'{target}'" in out.out  # the name with .conf
         assert result.macaroon in target.read_text()
 
     def test_tokenfile_target_checked_before_request(self, tmp_path):
-        target = tmp_path / "notes.txt"
+        target = tmp_path / "notes.conf"
         target.write_text("important notes\nsecond line\n")
         with patch("ada.cli.commands.__get_client__") as get_client:
             with pytest.raises(AdaPathError):

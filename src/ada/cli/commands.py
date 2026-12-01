@@ -281,10 +281,10 @@ def _parse_macaroon_output(output: Optional[list[str]]) -> tuple[str, Optional[s
         return kind, None
     if kind == "tokenfile":
         if len(rest) != 1:
-            raise AdaValidationError("Use --output tokenfile FILE, with one file name.")
+            raise AdaValidationError("Use --output tokenfile NAME, with one name.")
         return kind, rest[0]
     raise AdaValidationError(
-        f"Unknown output '{output[0]}'. Use macaroon, link, or tokenfile FILE."
+        f"Unknown output '{output[0]}'. Use macaroon, link, or tokenfile NAME."
     )
 
 

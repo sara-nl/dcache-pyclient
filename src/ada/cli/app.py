@@ -442,11 +442,13 @@ def parse_args() -> argparse.ArgumentParser:
     parser_getmacaroon.add_argument(
         "--output",
         nargs="+",
-        metavar=("FORMAT", "FILE"),
+        metavar=("FORMAT", "NAME"),
         help="'macaroon' (default): print the macaroon. 'link': print a link "
-             "to open in a browser. 'tokenfile FILE': save the macaroon in "
-             "FILE, in rclone config format, usable with --tokenfile and "
-             "with rclone. An existing tokenfile is overwritten.")
+             "to open in a browser. 'tokenfile NAME': save the macaroon in "
+             "NAME.conf (.conf is added if NAME doesn't end with it), in "
+             "rclone config format, with remote NAME; usable with "
+             "--tokenfile and with rclone. An existing tokenfile is "
+             "overwritten.")
 
     # setxattr
     parser_setxattr = subparsers.add_parser(

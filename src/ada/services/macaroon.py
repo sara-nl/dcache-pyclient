@@ -744,13 +744,14 @@ def write_tokenfile(result: MacaroonResult, filename: str) -> Path:
 
     The file can be used with ``ada-cli --tokenfile`` (its ``url`` line
     tells ADA which WebDAV door to use) and as an rclone config file,
-    with the file name (without extension) as the remote name. The file
+    with the file name (without ``.conf``) as the remote name. The file
     gets permissions 600. An existing tokenfile is overwritten, but a
     file that doesn't look like a tokenfile is not.
 
     Args:
         result: The macaroon.
-        filename: The file to write. ``~`` is expanded.
+        filename: The file to write. ``.conf`` is added if it doesn't
+            end with it, and ``~`` is expanded.
 
     Returns:
         The path of the file.
@@ -781,10 +782,11 @@ def check_tokenfile_target(filename: str) -> Path:
     """Check that a macaroon may be saved in a file, before obtaining it.
 
     Args:
-        filename: The file to write. ``~`` is expanded.
+        filename: The file to write. ``.conf`` is added if it doesn't
+            end with it, and ``~`` is expanded.
 
     Returns:
-        The path of the file.
+        The path of the file, ending with ``.conf``.
 
     Raises:
         AdaPathError: If the file is a directory, exists and doesn't
@@ -792,7 +794,12 @@ def check_tokenfile_target(filename: str) -> Path:
     """
     path = Path(filename).expanduser()
     if path.is_dir():
-        raise AdaPathError(f"'{path}' is a directory. Give a file name for the tokenfile.")
+        raise AdaPathError(f"'{path}' is a directory. Give a name for the tokenfile.")
+    if path.suffix.lower() != ".conf":
+        # A recognisable name, e.g. for .gitignore; NAME.conf has remote NAME.
+        path = path.with_name(path.name + ".conf")
+    if path.is_dir():
+        raise AdaPathError(f"'{path}' is a directory. Give a name for the tokenfile.")
     if path.exists() and not _looks_like_tokenfile(path):
         raise AdaPathError(
             f"'{path}' already exists and doesn't look like a tokenfile, so ADA "

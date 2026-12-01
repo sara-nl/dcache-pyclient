@@ -220,13 +220,14 @@ With `--output` you choose what ADA gives you:
 - `link`: a link that opens the path with the macaroon, e.g. in a
   browser. Open it in a private window, so that you're authenticated by
   the macaroon only.
-- `tokenfile FILE`: the macaroon is saved in `FILE`, in rclone config
-  format, with permissions 600. You can use it with
-  `ada-cli --tokenfile FILE`, and with rclone, with the file name
-  (without extension) as the remote name:
-  `rclone --config FILE ls <name>:/pnfs/example.org/data/project`. An
-  existing tokenfile is overwritten, but ADA refuses to overwrite a file
-  that doesn't look like a tokenfile.
+- `tokenfile NAME`: the macaroon is saved in `NAME.conf`, in rclone
+  config format, with permissions 600. ADA adds `.conf` if `NAME`
+  doesn't end with it, so `share` and `share.conf` both give
+  `share.conf`. You can use it with `ada-cli --tokenfile share.conf`,
+  and with rclone, with the name as the remote name:
+  `rclone --config share.conf ls share:/pnfs/example.org/data/project`.
+  An existing tokenfile is overwritten, but ADA refuses to overwrite a
+  file that doesn't look like a tokenfile.
 
 ADA logs the properties of each macaroon you obtain, including its
 unique ID (`iid`), in `~/.ada/macaroons.log` (one JSON object per line;
