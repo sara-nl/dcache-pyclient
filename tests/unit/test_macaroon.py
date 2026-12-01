@@ -517,6 +517,21 @@ class TestCheckPath:
         assert (f"namespace/{quote(PATH, safe='')}",
                 {"children": "true", "limit": "1"}) in api.gets
 
+    @pytest.mark.parametrize("permissions, api_kwargs", [
+        ("LIST", {"namespace": {PATH: AdaNotFoundError("Not found")}}),
+        ("UPLOAD", {"namespace": {PATH: AdaNotFoundError("Not found"),
+                                  PARENT: AdaNotFoundError("Not found")}}),
+        ("UPLOAD", {"namespace": {PATH: AdaNotFoundError("Not found"),
+                                  PARENT: AdaForbiddenError("Forbidden")}}),
+        ("DOWNLOAD", {"namespace": {PATH: AdaForbiddenError("Forbidden")}}),
+        ("LIST", {"list_error": AdaForbiddenError("Forbidden")}),
+    ])
+    def test_refusal_suggests_checking_path(self, no_discovery, permissions, api_kwargs):
+        service, _, _, _ = self._get(permissions, **api_kwargs)
+        with pytest.raises((AdaPathError, AdaForbiddenError),
+                           match="Check that the path is right"):
+            service.get_macaroon(PATH, permissions=permissions)
+
     def test_unlistable_directory_fine_without_list(self, no_discovery):
         # A directory may allow lookup but not listing; downloading files from it still works.
         service, recorder, api, _ = self._get(

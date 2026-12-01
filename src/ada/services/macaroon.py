@@ -416,7 +416,7 @@ class MacaroonService:
         except AdaNotFoundError:
             if not {"UPLOAD", "MANAGE"} & set(activities):
                 raise AdaPathError(
-                    f"'{path}' doesn't exist in dCache, {useless}. Check the path."
+                    f"'{path}' doesn't exist in dCache, {useless}. Check that the path is right."
                 ) from None
             parent = path.rsplit("/", 1)[0] or "/"
             try:
@@ -424,18 +424,20 @@ class MacaroonService:
             except AdaNotFoundError:
                 raise AdaPathError(
                     f"Neither '{path}' nor its directory '{parent}' exists in "
-                    f"dCache, {useless}. Check the path."
+                    f"dCache, {useless}. Check that the path is right."
                 ) from None
             except AdaForbiddenError:
                 raise AdaForbiddenError(
                     f"You have no access to '{parent}' yourself, {useless}: "
-                    "a macaroon can't give more access than you have."
+                    "a macaroon can't give more access than you have. "
+                    "Check that the path is right."
                 ) from None
             return False
         except AdaForbiddenError:
             raise AdaForbiddenError(
                 f"You have no access to '{path}' yourself, {useless}: "
-                "a macaroon can't give more access than you have."
+                "a macaroon can't give more access than you have. "
+                "Check that the path is right."
             ) from None
 
         if "LIST" in activities and isinstance(info, dict) and info.get("fileType") == "DIR":
@@ -448,7 +450,7 @@ class MacaroonService:
                 raise AdaForbiddenError(
                     f"You can't list '{path}' yourself, so a macaroon that allows "
                     "LIST would be of no use: a macaroon can't give more access "
-                    "than you have."
+                    "than you have. Check that the path is right."
                 ) from None
         return True
 
