@@ -381,7 +381,8 @@ def parse_args() -> argparse.ArgumentParser:
     parser_viewtoken.add_argument(
         "--minimal",
         help="Show only minimal information: skip the token source, "
-             "and the macaroon IP caveat check.",
+             "the macaroon IP caveat check, and asking dCache whether it "
+             "accepts the token.",
         action="store_true")
 
     # getmacaroon
