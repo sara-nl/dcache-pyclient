@@ -75,7 +75,8 @@ class TestViewtokenDcacheCheck:
     def test_no_answer(self, make_macaroon_token, capsys):
         whoami = Mock(side_effect=httpx.ReadTimeout("timed out"))
         out = _run_viewtoken(make_macaroon_token(before=_in(3600)), capsys, whoami=whoami)
-        assert f"dCache ({_API}): could not check (no answer within 10 seconds)" in out
+        assert (f"dCache ({_API}): could not check (no answer within 10 seconds; "
+                "is this the dCache instance the token is meant for?)") in out
 
     def test_expired_not_checked(self, make_macaroon_token, capsys):
         whoami = Mock()

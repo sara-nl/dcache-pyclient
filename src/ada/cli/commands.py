@@ -253,7 +253,11 @@ def _dcache_token_status(client) -> str:
     except AdaAuthenticationError as exc:
         return f"refuses the token: {exc.reason or exc}"
     except httpx.TimeoutException:
-        return f"could not check (no answer within {_TOKEN_CHECK_TIMEOUT} seconds)"
+        # Some dCache instances take minutes to refuse a token they don't know.
+        return (
+            f"could not check (no answer within {_TOKEN_CHECK_TIMEOUT} seconds; "
+            "is this the dCache instance the token is meant for?)"
+        )
     except (AdaError, httpx.HTTPError) as exc:
         return f"could not check ({exc})"
     if info.status == "AUTHENTICATED":
