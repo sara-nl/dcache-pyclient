@@ -1,8 +1,7 @@
 # dcache-pyclient
-A Python client for user interaction with a [dCache](https://dcache.org/) instance to manage data through the REST API and WebDAV door.
-This tool is a Python implementation of the [ADA](https://github.com/sara-nl/SpiderScripts) (Advanced dCache API)  bash script.
+A Python client for user interaction with a [dCache](https://dcache.org/) instance to manage data through the REST API and WebDAV door.  dCache is a system for storing and retrieving huge amounts of data, distributed among a large number of heterogenous server nodes, under a single virtual filesystem tree with a variety of standard access methods. `dcache-pyclient` is a Python implementation of the [ADA](https://github.com/sara-nl/SpiderScripts) (Advanced dCache API) bash script, developed at [SURF](https://www.surf.nl/en) as a user-friendly interface to dCache. The software has been tested and used at SURF's dCache instance, but can be easily applied elsewhere through config settings.
 
-**_Disclaimer:_**  Currently under development, usage only advised for (beta) testing.
+**_Disclaimer:_**  Currently under development, usage only advised for (beta) testing. We welcome feedback through GitHub issues or PRs.
 
 
 ## Documentation
@@ -22,19 +21,19 @@ source .venv/bin/activate
 pip install --upgrade pip
 ```
 
-### Install with Poetry
-If you plan to publish the package, we recommend using [Poetry](https://python-poetry.org/docs/) to install, build, and distribute the package. Poetry is a tool for dependency managing and packaging in Python. If you don't have Poetry, install it first with `pipx install poetry`.
+### Install with Poetry (option 1)
+This step is optional, you can skip it to install directly with `pip` if you are not used to working with [Poetry](https://python-poetry.org/docs/). However, `Poetry` is a handy tool for dependency managing and packaging in Python and we recommend using it if you are developer and plan to contribute. If you don't have Poetry, install it first with `pipx install poetry`.
 ```
 poetry install --with test
 ```
 Note that Poetry will create a virtual environment if it is not running within an activated virtual environment already. In that case, you will need to run `poetry run` before your commands to execute them within the Poetry virtual environment.
 
 
-### Install with Pip
-If you prefer not to use Poetry, then you can install `dcache-pyclient` with:
+### Install with pip (option 2)
+Alternatively, if you prefer not to use Poetry, you can install `dcache-pyclient` with:
 ```
 pip install -U -e .
-pip install pytest
+pip install pytest flake8
 ```
 
 ### Test installation
@@ -76,7 +75,7 @@ Before releasing a new version, update the version number in `pyproject.toml`, c
 git tag [vX.X.X]
 git push origin --tags
 ```
-Release this version on GitHub and publish the package to PyPI. The latter is done automatically via a [Github workflow](https://github.com/sara-nl/dcache-pyclient/blob/main/.github/workflows/release.yml) when pushing a tag to the repo. If needed, this can also be done manually with `poetry`:
+Release this version on GitHub (manually) and publish the package to PyPI. The latter is done automatically via a [Github workflow](https://github.com/sara-nl/dcache-pyclient/blob/main/.github/workflows/release.yml) when pushing a tag to the repo. Alternatively, publishing can also be done manually with `Poetry`:
 ```
 poetry build
 poetry publish

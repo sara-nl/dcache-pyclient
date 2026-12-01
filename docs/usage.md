@@ -1,21 +1,23 @@
 # Usage
 
 ## Using ADA as a library
-Examples:
+
+The main entry point for using ADA as a library is `AdaClient`. An example of usage is:
 ```
 from ada import AdaClient
 
-with AdaClient(api="https://...", tokenfile="/path/to/token") as client:
-    files = client.list("/pnfs/data/mydir")
-    client.stage("/pnfs/data/mydir/file.dat", lifetime="7D")
-    info = client.whoami()
+with AdaClient(api="https://dcache.example.org:3880/api/v1",
+               tokenfile="~/macaroon.conf") as client:
+    print(client.list("/pnfs/example.org/data/mydir"))
+    client.stage("/pnfs/example.org/data/mydir/file.dat", lifetime="7D")
 ```
 
-Find a complete description of the interface in the [ADA API Reference](https://sara-nl.github.io/dcache-pyclient/ada.html).
+Find a complete description of the `AdaClient` interface in the [API Reference](https://sara-nl.github.io/dcache-pyclient/ada.html#module-ada.client).
 
 
 ## Using ADA as a CLI tool
-For more information abpout how to use the ADA command line interface tool:
+ADA is also available as as command line interface (CLI) tool called `ada-cli`, which is built on top of the library. 
+For more information on how to use `ada-cli`:
 ```
 ada-cli --help
 ```
@@ -72,7 +74,7 @@ To get details for a specific ADA command:
 ada-cli <command> --help
 ```
 
-### Examples
+## Basic examples
 In the examples below we assume you have a valid tokenfile. You can check if that is the case with:
 ```
 ada-cli --tokenfile </path/to/token> viewtoken
@@ -123,7 +125,7 @@ Check if the file was uploaded:
 ada-cli list </path/to/dCache/homedir/testdir>
 ```
 
-Let's move/rename the file:
+Let's move/rename the file (or go to advanced examples first):
 ```
 ada-cli mv </path/to/dCache/homedir/testdir/testfile> </path/to/dCache/homedir/testdir/testfile2>
 ```
@@ -135,30 +137,68 @@ ada-cli delete </path/to/dCache/homedir/testdir/testfile2>
 
 Then delete the directory:
 ```
-ada-cli delete --recursive </path/to/dCache/homedir/testdir/
+ada-cli delete --recursive </path/to/dCache/homedir/testdir/>
 ```
 
-These are some of the basic commands of `ada-cli`. More advanced examples will follow later.
+These are the most-used commands of `ada-cli`, below are more advanced examples.
 
+## Advanced examples
 
-## Labels are visible to all users
-
-With `setlabel` you can attach labels to files, to group them and find
-them again with `findlabel`. Be aware that **labels are not private**:
+### Set labels and extended attributes
+This functionality allows you to set labels to a file, to make it easier to find and group files together. Note that a file can have multiple labels. With `setlabel` you can attach a label to a file:
+```
+ada-cli setlabel </path/to/dCache/homedir/testdir/testfile> testlabel
+```
+Check if the label was correctly set:
+```
+ada-cli lslabel </path/to/dCache/homedir/testdir/testfile> 
+```
+You can also search a folder to find files with a certain label. 
+```
+ada-cli findlabel </path/to/dCache/homedir/testdir> testlabel
+```
+With `findlabel` you can also use regular expressions like:
+```
+ada-cli findlabel </path/to/dCache/homedir/testdir> "^test*"
+```
+[!WARNING]  
+Be aware that **labels are not private**:
 every user of the same dCache instance can see a label, together with
 the names of the files that have it. This can leak information when file
 names are confidential, e.g. when they contain a person's name or a
-project name.
-
-So don't label files whose names are confidential, and don't put
+project name. So don't label files whose names are confidential, and don't put
 confidential information in a label.
 
 If you want to tag files without others seeing it, consider extended
 attributes instead (`setxattr`, `lsxattr`, `findxattr`). Unlike labels,
 they are not shown to every user of the dCache instance.
 
+To set a key=value pair attribute to a file:
+```
+ada-cli setxattr </path/to/dCache/homedir/testdir/testfile>
+```
+You will be prompted to give attributes as a key value pair. Enter:
+```
+test_key=test_value
+```
+To check if the attribute is correctly set:
+```
+ada-cli lsxattr </path/to/dCache/homedir/testdir/testfile>
+```
+To find files with a certain key=value attribute:
+```
+ada-cli findxattr </path/to/dCache/homedir/testdir/ test_key test_value
+```
+or to search all attribute keys for a matching value:
+```
+ada-cli findxattr --all </path/to/dCache/homedir/testdir/ test_value
+```
+Also with `findxattr` regular expressions can be used:
+```
+ada-cli findxattr --all </path/to/dCache/homedir/testdir/ "^test*"
+```
 
-## Using authentication methods
+### Using different authentication methods
 
 `--token`, `--tokenfile`, `--tokenclient`, `--netrc`, `--netrcfile`,  `--proxy`, and `--proxyfile`
 are mutually exclusive. Use `--token` to explicitly request token
