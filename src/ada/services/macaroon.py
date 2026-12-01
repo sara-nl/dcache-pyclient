@@ -280,10 +280,12 @@ def parse_ip(ip: Union[str, list[str], tuple[str, ...]]) -> list[str]:
         ip: Comma-separated IP addresses and/or subnets (IPv4 or IPv6),
             e.g. ``"145.100.0.0/16,2001:610:108::/48"``, or a list of
             them. ``"auto"`` means the public address(es) of this
-            system, looked up through an external service.
+            system, looked up through an external service; it can be
+            combined with other items, e.g. ``"auto,192.0.2.0/24"``.
 
     Returns:
-        The addresses and subnets.
+        The addresses and subnets, without duplicates. An address found
+        for ``"auto"`` is left out if a given subnet already contains it.
 
     Raises:
         AdaValidationError: If an address or subnet is invalid, or
@@ -291,28 +293,50 @@ def parse_ip(ip: Union[str, list[str], tuple[str, ...]]) -> list[str]:
     """
     items = ip.split(",") if isinstance(ip, str) else list(ip)
     items = [item.strip() for item in items if item.strip()]
-
-    if [item.lower() for item in items] == ["auto"]:
-        addresses = [addr for addr in (get_public_ip(4), get_public_ip(6)) if addr]
-        if not addresses:
-            raise AdaValidationError(
-                "Could not determine the public IP address(es) of this system "
-                "for '--ip auto'. Give the address(es) or subnet(s) yourself."
-            )
-        return addresses
-
     if not items:
         raise AdaValidationError("No IP addresses or subnets given.")
+
+    # Check the given items first, before looking up the public address.
+    networks = []
     for item in items:
+        if item.lower() == "auto":
+            continue
         try:
-            ipaddress.ip_network(item, strict=False)
+            networks.append(ipaddress.ip_network(item, strict=False))
         except ValueError:
             raise AdaValidationError(
                 f"Invalid IP address or subnet '{item}'. Use e.g. '192.0.2.10', "
                 "'192.0.2.0/24' or '2001:db8::/32', or 'auto' for the public "
                 "address(es) of this system."
             ) from None
-    return items
+
+    result: list[str] = []
+    public: Optional[list[str]] = None
+    for item in items:
+        if item.lower() != "auto":
+            if item not in result:
+                result.append(item)
+            continue
+        if public is None:
+            public = _public_addresses()
+        for address in public:
+            parsed = ipaddress.ip_address(address)
+            covered = any(
+                parsed in network for network in networks if network.version == parsed.version
+            )
+            if not covered and address not in result:
+                result.append(address)
+    return result
+
+
+def _public_addresses() -> list[str]:
+    addresses = [addr for addr in (get_public_ip(4), get_public_ip(6)) if addr]
+    if not addresses:
+        raise AdaValidationError(
+            "Could not determine the public IP address(es) of this system "
+            "for 'auto'. Give the address(es) or subnet(s) yourself."
+        )
+    return addresses
 
 
 # ---- Requesting a macaroon ----

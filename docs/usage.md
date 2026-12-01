@@ -186,7 +186,9 @@ gets into the wrong hands:
 - `--ip`: the addresses or subnets where the macaroon will be used, e.g.
   `192.0.2.0/24,2001:db8::/32`. A system may have both an IPv4 and an
   IPv6 address; add both. `--ip auto` uses the public address(es) of the
-  system you run ADA on. A default can be set with `macaroon_ip` in
+  system you run ADA on. You can combine it with other addresses, e.g.
+  `--ip auto,192.0.2.0/24` for a macaroon that works both on your own
+  system and on someone else's. A default can be set with `macaroon_ip` in
   `ada.conf`, e.g. by a sysadmin in `/etc/ada.conf` for the subnets of the
   local services; `--ip` overrides it.
 - `--chroot`: make the path the root directory of the macaroon, hiding

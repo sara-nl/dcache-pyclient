@@ -945,7 +945,8 @@ class AdaClient:
             ip: Client addresses and/or subnets that may use the
                 macaroon, comma-separated or as a list, e.g.
                 ``"192.0.2.0/24,2001:db8::/32"``; ``"auto"`` for this
-                system's public address(es). Defaults to the
+                system's public address(es), also combined with others,
+                e.g. ``"auto,192.0.2.0/24"``. Defaults to the
                 ``macaroon_ip`` config setting, if set.
             chroot: Make ``path`` the root directory of the macaroon (a
                 ``root:`` caveat), so paths are relative to it and the

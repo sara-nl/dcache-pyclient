@@ -212,10 +212,36 @@ class TestParseIp:
                    side_effect=lambda v: "203.0.113.5" if v == 4 else None):
             assert parse_ip("AUTO") == ["203.0.113.5"]
 
-    def test_auto_fails(self):
+    @pytest.mark.parametrize("spec", ["auto", "auto,192.0.2.0/24"])
+    def test_auto_fails(self, spec):
+        # Without this system's address, the macaroon wouldn't work here: refuse.
         with patch("ada.services.macaroon.get_public_ip", return_value=None):
             with pytest.raises(AdaValidationError, match="Could not determine"):
-                parse_ip("auto")
+                parse_ip(spec)
+
+    @pytest.mark.parametrize("spec, expected", [
+        ("auto,192.0.2.0/24", ["203.0.113.5", "2001:db8::5", "192.0.2.0/24"]),
+        ("192.0.2.0/24, Auto", ["192.0.2.0/24", "203.0.113.5", "2001:db8::5"]),
+        (["2001:db8:1::/48", "auto"], ["2001:db8:1::/48", "203.0.113.5", "2001:db8::5"]),
+        # Duplicates are left out
+        ("auto,auto", ["203.0.113.5", "2001:db8::5"]),
+        ("192.0.2.1,192.0.2.1,auto", ["192.0.2.1", "203.0.113.5", "2001:db8::5"]),
+        ("203.0.113.5,auto", ["203.0.113.5", "2001:db8::5"]),
+        # So are addresses within a given subnet, wherever "auto" is
+        ("auto,203.0.113.0/24", ["2001:db8::5", "203.0.113.0/24"]),
+        ("2001:db8::/32,auto", ["2001:db8::/32", "203.0.113.5"]),
+    ])
+    def test_auto_in_list(self, spec, expected):
+        addresses = {4: "203.0.113.5", 6: "2001:db8::5"}
+        with patch("ada.services.macaroon.get_public_ip", side_effect=addresses.get) as lookup:
+            assert parse_ip(spec) == expected
+        assert lookup.call_count == 2  # looked up once, even with "auto" twice
+
+    def test_invalid_item_checked_before_lookup(self):
+        with patch("ada.services.macaroon.get_public_ip") as lookup:
+            with pytest.raises(AdaValidationError, match="'nope'"):
+                parse_ip("auto,nope")
+        lookup.assert_not_called()
 
 
 def test_decode_macaroon_includes_iid_and_max_upload():

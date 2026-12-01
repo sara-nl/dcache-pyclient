@@ -426,7 +426,8 @@ def parse_args() -> argparse.ArgumentParser:
         help="Comma-separated IP addresses and/or subnets that may use the "
              "macaroon, e.g. 192.0.2.0/24,2001:db8::/32. A system may have "
              "both an IPv4 and an IPv6 address; add both. 'auto' uses the "
-             "public address(es) of this system. Strongly recommended, to "
+             "public address(es) of this system, and can be combined with "
+             "others, e.g. auto,192.0.2.0/24. Strongly recommended, to "
              "protect the macaroon against abuse. Default: macaroon_ip in "
              "ada.conf, or $ada_macaroon_ip, if set.")
     parser_getmacaroon.add_argument(
