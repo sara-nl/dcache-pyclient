@@ -14,12 +14,13 @@ import json
 import os
 import stat
 import subprocess
+import uuid
 
 import pytest
 
 from ada.auth import TokenAuth, decode_macaroon, is_macaroon
 from ada.client import AdaClient
-from ada.exceptions import AdaAuthError
+from ada.exceptions import AdaAuthError, AdaPathError
 
 
 @pytest.fixture
@@ -62,6 +63,18 @@ class TestGetMacaroonLibrary:
         # The new macaroon gives access to the path it was made for
         with AdaClient(api=target_env["api"], token=result.macaroon) as macaroon_client:
             assert macaroon_client.list(testdir_path) == expected
+
+    def test_missing_path_refused(self, target_env, non_macaroon_auth, testdir_path):
+        kwargs, _ = non_macaroon_auth
+        missing = f"{testdir_path}/does-not-exist-{uuid.uuid4().hex[:8]}"
+        with AdaClient(api=target_env["api"], **kwargs) as client:
+            with pytest.raises(AdaPathError, match="doesn't exist in dCache"):
+                client.get_macaroon(missing, permissions="LIST", duration="10min")
+            # With UPLOAD, the macaroon may create it
+            result = client.get_macaroon(
+                missing, permissions="UPLOAD", duration="10min", ip="auto",
+            )
+            assert result.path_exists is False
 
     def test_macaroon_authentication_refused(self, target_env, testdir_path):
         with AdaClient(api=target_env["api"], tokenfile=target_env["tokenfile"]) as client:

@@ -274,3 +274,6 @@ class MacaroonResult:
     #: The validity that was asked for, in seconds. dCache may have
     #: given a shorter one: see ``expires``.
     requested_seconds: int = 0
+    #: False if ``path`` didn't exist yet when the macaroon was issued
+    #: (allowed only with ``UPLOAD`` or ``MANAGE``, which can create it).
+    path_exists: bool = True

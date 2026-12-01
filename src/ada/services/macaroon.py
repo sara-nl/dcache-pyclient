@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
@@ -47,11 +48,12 @@ from ada.exceptions import (
     AdaAPIError,
     AdaAuthError,
     AdaForbiddenError,
+    AdaNotFoundError,
     AdaPathError,
     AdaValidationError,
 )
 from ada.models import MacaroonResult
-from ada.utils import normalize_path
+from ada.utils import encode_path, normalize_path
 from ada.webdav import discover_webdav_door
 
 if TYPE_CHECKING:
@@ -368,6 +370,8 @@ class MacaroonService:
         ips = parse_ip(ip) if ip else []
         max_bytes = parse_size(max_upload) if max_upload is not None else None
 
+        path_exists = self._check_path(path, activities)
+
         if not door:
             door = discover_webdav_door(self._api, auth)
         door = door.rstrip("/")
@@ -390,7 +394,63 @@ class MacaroonService:
         logger.debug("Macaroon request: HTTP %s %s", response.status_code, response.reason_phrase)
         macaroon = self._macaroon_from_response(response, door, path, auth, seconds)
 
-        return _make_result(macaroon, door, path, chroot, seconds)
+        result = _make_result(macaroon, door, path, chroot, seconds)
+        if not path_exists:
+            result = replace(result, path_exists=False)
+        return result
+
+    def _check_path(self, path: str, activities: list[str]) -> bool:
+        """Check that a macaroon for ``path`` would be of use.
+
+        A macaroon can't give more access than its owner has, so refuse
+        a path that doesn't exist or that the owner can't access.
+
+        Returns:
+            True if the path exists; False if it doesn't, but the
+            macaroon may create it (``UPLOAD`` or ``MANAGE``) in an
+            existing directory.
+        """
+        useless = "so a macaroon for it would be of no use"
+        try:
+            info = self._api.get(f"namespace/{encode_path(path)}")
+        except AdaNotFoundError:
+            if not {"UPLOAD", "MANAGE"} & set(activities):
+                raise AdaPathError(
+                    f"'{path}' doesn't exist in dCache, {useless}. Check the path."
+                ) from None
+            parent = path.rsplit("/", 1)[0] or "/"
+            try:
+                self._api.get(f"namespace/{encode_path(parent)}")
+            except AdaNotFoundError:
+                raise AdaPathError(
+                    f"Neither '{path}' nor its directory '{parent}' exists in "
+                    f"dCache, {useless}. Check the path."
+                ) from None
+            except AdaForbiddenError:
+                raise AdaForbiddenError(
+                    f"You have no access to '{parent}' yourself, {useless}: "
+                    "a macaroon can't give more access than you have."
+                ) from None
+            return False
+        except AdaForbiddenError:
+            raise AdaForbiddenError(
+                f"You have no access to '{path}' yourself, {useless}: "
+                "a macaroon can't give more access than you have."
+            ) from None
+
+        if "LIST" in activities and isinstance(info, dict) and info.get("fileType") == "DIR":
+            try:
+                self._api.get(
+                    f"namespace/{encode_path(path)}",
+                    params={"children": "true", "limit": "1"},
+                )
+            except AdaForbiddenError:
+                raise AdaForbiddenError(
+                    f"You can't list '{path}' yourself, so a macaroon that allows "
+                    "LIST would be of no use: a macaroon can't give more access "
+                    "than you have."
+                ) from None
+        return True
 
     def _post(self, url: str, body: dict, auth: AuthProvider) -> httpx.Response:
         headers = dict(auth.headers())
@@ -578,6 +638,13 @@ def macaroon_warnings(
     now = now or datetime.now(timezone.utc)
     props = result.properties
     warnings = []
+
+    if not result.path_exists:
+        warnings.append(
+            f"'{result.path}' doesn't exist yet. The macaroon is of use only "
+            "once it is created, e.g. by uploading it. Check that the path "
+            "is right."
+        )
 
     activities = set(props.get("activity", ",".join(ACTIVITIES)).split(","))
     ip = props.get("ip", "")

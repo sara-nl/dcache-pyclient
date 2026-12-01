@@ -921,6 +921,10 @@ class AdaClient:
         For risky properties, see
         :func:`ada.services.macaroon.macaroon_warnings`.
 
+        ADA first checks that the path exists and that you have access
+        to it yourself, because a macaroon can't give more access than
+        its owner has.
+
         The macaroon is issued by a WebDAV door, which is found
         automatically. You can't use a macaroon to obtain a new one:
         authenticate with an OIDC token, a netrc file or an X.509 proxy.
@@ -960,8 +964,12 @@ class AdaClient:
                 unknown permission or an invalid duration.
             AdaTransferError: If no WebDAV door is found.
             AdaAuthenticationError: If dCache rejected the credentials.
-            AdaForbiddenError: If dCache refused to issue the macaroon
-                for the path.
+            AdaPathError: If the path doesn't exist. With ``UPLOAD`` or
+                ``MANAGE``, which can create it, only its directory must
+                exist; the result's ``path_exists`` is then False.
+            AdaForbiddenError: If you have no access to the path yourself
+                (or can't list it, when asking for ``LIST``), or dCache
+                refused to issue the macaroon for the path.
             AdaAPIError: If the door doesn't issue macaroons, or returns
                 another error.
 

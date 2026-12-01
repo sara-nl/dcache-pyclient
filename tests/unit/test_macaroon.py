@@ -5,10 +5,11 @@ from __future__ import annotations
 import base64
 import json
 import stat
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 import pytest
@@ -20,6 +21,7 @@ from ada.exceptions import (
     AdaAuthenticationError,
     AdaAuthError,
     AdaForbiddenError,
+    AdaNotFoundError,
     AdaPathError,
     AdaValidationError,
 )
@@ -238,13 +240,36 @@ class Recorder:
         return self.response
 
 
-def make_service(response, auth=None, default_ip=None):
+class FakeAPI:
+    """The REST API for MacaroonService: namespace lookups and settings.
+
+    ``namespace`` maps a path to what ``GET namespace/<path>`` returns,
+    or to an exception to raise; a path that isn't in it is a directory.
+    Listings (``children=true``) raise ``list_error`` if set.
+    """
+
+    def __init__(self, auth=None, namespace=None, list_error=None):
+        self.auth = auth or TokenAuth("oidc-token-placeholder")
+        self.verify = True
+        self.base_url = "https://dcache.example.org:3880/api/v1"
+        self.namespace = namespace or {}
+        self.list_error = list_error
+        self.gets = []
+
+    def get(self, endpoint, params=None):
+        self.gets.append((endpoint, params))
+        path = unquote(endpoint[len("namespace/"):])
+        info = self.namespace.get(path, {"fileType": "DIR"})
+        if isinstance(info, Exception):
+            raise info
+        if params and params.get("children") == "true" and self.list_error:
+            raise self.list_error
+        return info
+
+
+def make_service(response, auth=None, default_ip=None, api=None):
     recorder = Recorder(response)
-    api = SimpleNamespace(
-        auth=auth or TokenAuth("oidc-token-placeholder"),
-        verify=True,
-        base_url="https://dcache.example.org:3880/api/v1",
-    )
+    api = api or FakeAPI(auth=auth)
     service = MacaroonService(
         api, default_ip=default_ip,
         http_client=httpx.Client(transport=httpx.MockTransport(recorder)),
@@ -432,6 +457,84 @@ class TestGetMacaroon:
         assert token not in repr(result)
 
 
+PARENT = PATH.rsplit("/", 1)[0]
+
+
+class TestCheckPath:
+    """A macaroon for a path that doesn't exist, or that the owner can't access, is of no use."""
+
+    def _get(self, permissions, **api_kwargs):
+        api = FakeAPI(**api_kwargs)
+        service, recorder = make_service(ok_response(), api=api)
+        return service, recorder, api, permissions
+
+    @pytest.mark.parametrize("permissions", ["LIST", "DOWNLOAD", "READ_METADATA,DELETE"])
+    def test_missing_path_refused(self, no_discovery, permissions):
+        service, recorder, _, _ = self._get(
+            permissions, namespace={PATH: AdaNotFoundError("Not found")})
+        with pytest.raises(AdaPathError, match=f"'{PATH}' doesn't exist in dCache"):
+            service.get_macaroon(PATH, permissions=permissions)
+        assert recorder.requests == []
+        no_discovery.assert_not_called()
+
+    @pytest.mark.parametrize("permissions", ["UPLOAD", "MANAGE", "DOWNLOAD,UPLOAD"])
+    def test_missing_path_that_may_be_created(self, no_discovery, permissions):
+        service, recorder, api, _ = self._get(
+            permissions, namespace={PATH: AdaNotFoundError("Not found")})
+        result = service.get_macaroon(PATH, permissions=permissions)
+        assert len(recorder.requests) == 1
+        assert result.path_exists is False
+        assert (f"namespace/{quote(PARENT, safe='')}", None) in api.gets
+
+    def test_missing_parent_refused(self, no_discovery):
+        service, recorder, _, _ = self._get("UPLOAD", namespace={
+            PATH: AdaNotFoundError("Not found"), PARENT: AdaNotFoundError("Not found"),
+        })
+        with pytest.raises(AdaPathError, match=f"nor its directory '{PARENT}' exists"):
+            service.get_macaroon(PATH, permissions="UPLOAD")
+        assert recorder.requests == []
+
+    def test_inaccessible_parent_refused(self, no_discovery):
+        service, recorder, _, _ = self._get("UPLOAD", namespace={
+            PATH: AdaNotFoundError("Not found"), PARENT: AdaForbiddenError("Forbidden"),
+        })
+        with pytest.raises(AdaForbiddenError, match=f"no access to '{PARENT}' yourself"):
+            service.get_macaroon(PATH, permissions="UPLOAD")
+        assert recorder.requests == []
+
+    def test_inaccessible_path_refused(self, no_discovery):
+        service, recorder, _, _ = self._get(
+            "DOWNLOAD", namespace={PATH: AdaForbiddenError("Forbidden")})
+        with pytest.raises(AdaForbiddenError, match=f"no access to '{PATH}' yourself"):
+            service.get_macaroon(PATH, permissions="DOWNLOAD")
+        assert recorder.requests == []
+
+    def test_unlistable_directory_refused_for_list(self, no_discovery):
+        service, recorder, api, _ = self._get("LIST", list_error=AdaForbiddenError("Forbidden"))
+        with pytest.raises(AdaForbiddenError, match=f"can't list '{PATH}' yourself"):
+            service.get_macaroon(PATH, permissions="DOWNLOAD,LIST")
+        assert recorder.requests == []
+        assert (f"namespace/{quote(PATH, safe='')}",
+                {"children": "true", "limit": "1"}) in api.gets
+
+    def test_unlistable_directory_fine_without_list(self, no_discovery):
+        # A directory may allow lookup but not listing; downloading files from it still works.
+        service, recorder, api, _ = self._get(
+            "DOWNLOAD", list_error=AdaForbiddenError("Forbidden"))
+        result = service.get_macaroon(PATH, permissions="DOWNLOAD")
+        assert result.path_exists is True
+        assert len(recorder.requests) == 1
+        assert all(params is None for _, params in api.gets)
+
+    def test_file_not_listed(self, no_discovery):
+        service, recorder, api, _ = self._get(
+            "LIST", namespace={PATH: {"fileType": "REGULAR"}},
+            list_error=AdaForbiddenError("Forbidden"))
+        service.get_macaroon(PATH, permissions="LIST")
+        assert len(recorder.requests) == 1
+        assert all(params is None for _, params in api.gets)
+
+
 # ---- Warnings ----
 
 
@@ -488,6 +591,12 @@ class TestMacaroonWarnings:
     def test_within_oidc_token_lifetime(self, make_jwt_token):
         auth = TokenAuth(make_jwt_token(exp_offset=24 * 3600))
         assert _warnings(ip="192.0.2.0/24", auth=auth) == []
+
+    def test_path_does_not_exist_yet(self):
+        now = datetime.now(timezone.utc)
+        result = replace(make_result(now=now, ip="192.0.2.0/24"), path_exists=False)
+        [warning] = macaroon_warnings(result, now=now)
+        assert f"'{PATH}' doesn't exist yet" in warning
 
 
 # ---- Tokenfile and log ----

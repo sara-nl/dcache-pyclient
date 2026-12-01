@@ -194,6 +194,12 @@ gets into the wrong hands:
 - `--max-file-size`: the maximum size of an uploaded file, e.g. `10G`
   (10^9 bytes) or `10Gi` (2^30 bytes).
 
+A macaroon can't give more access than you have yourself. So ADA first
+checks the path, and refuses when it doesn't exist, when you have no
+access to it, or when you can't list it and the macaroon allows `LIST`.
+With `UPLOAD` or `MANAGE`, the path may be one that doesn't exist yet,
+as long as its directory does; ADA then warns, in case of a typo.
+
 ADA warns when a macaroon has no IP caveat, allows all activities, is
 valid for longer than one week, or stays valid after the OIDC token it
 was obtained with. Send macaroons only through private channels, not by
