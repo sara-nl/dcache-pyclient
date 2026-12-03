@@ -169,6 +169,21 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
   instances may have them all on one host, which can be misleading).
   Don't assume that they share a host, e.g. when looking up
   credentials (#109).
+- ADA can find a WebDAV door from the API address
+  (`discover_webdav_door()` in `src/ada/webdav.py`): from the `url =`
+  in an rclone tokenfile, from `dcache-view.endpoints.webdav` in the
+  frontend's `/scripts/config.js`, or from `GET doors`. What these
+  return depends on how the dCache admin configured them: the
+  `config.js` entry may be empty, and `GET doors` may list no door
+  that fits (https, root `/`, read and write access).
+- The other way round, a WebDAV door may serve
+  `/.well-known/wlcg-tape-rest-api`, a JSON file for WLCG whose
+  `endpoints[].uri` is the API's tape endpoint, e.g.
+  `https://dcache.example.org:3880/api/v1/tape`; strip `/tape` to get
+  the API address. WLCG Tier-1 sites configure this; other dCache
+  instances most likely don't. dCache ships an example file pointing
+  to `example.org`, so don't trust the URI blindly. ADA doesn't use
+  this yet.
 - A WebDAV door may redirect a transfer to a pool, on another host and
   port, e.g. `https://pool.example.org:23512/<path>?dcache-http-uuid=...&dcache-http-ref=...`.
   That URL itself authorizes the transfer, once: the pool needs no
