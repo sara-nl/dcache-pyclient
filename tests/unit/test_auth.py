@@ -10,10 +10,13 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from ada.config import AdaConfig
 from ada.exceptions import AdaAuthError, AdaTokenExpiredError, AdaTokenPermissionError
 from ada.auth import (
     AuthProvider,
+    NetrcAuth,
     TokenAuth,
+    bearer_token_from_env,
     check_ip_caveat,
     decode_jwt,
     decode_jwt_payload,
@@ -447,3 +450,62 @@ class TestResolveAuthNothingSpecified:
         assert message.startswith("No authentication method specified")
         for option in ("--tokenfile", "$BEARER_TOKEN", "--tokenclient", "--netrc", "--proxy"):
             assert option in message
+
+
+EMPTY_BEARER_TOKENS = ["", "   ", "\n", "\t \n"]
+
+
+class TestEmptyBearerToken:
+    """An empty $BEARER_TOKEN is refused, not ignored (#102)."""
+
+    @pytest.fixture
+    def netrcfile(self, tmp_path):
+        path = tmp_path / "netrc"
+        path.write_text("machine dcache.example.org login user password secret\n")
+        path.chmod(0o600)
+        return str(path)
+
+    @pytest.mark.parametrize("value", EMPTY_BEARER_TOKENS)
+    def test_refused_without_other_method(self, monkeypatch, value):
+        monkeypatch.setenv("BEARER_TOKEN", value)
+        with pytest.raises(AdaAuthError, match=r"\$BEARER_TOKEN is set, but empty"):
+            resolve_auth()
+
+    @pytest.mark.parametrize("value", EMPTY_BEARER_TOKENS)
+    def test_no_fallback_to_environment_or_config(self, monkeypatch, netrcfile, value):
+        # Silently using another method could mean a token with other permissions.
+        monkeypatch.setenv("BEARER_TOKEN", value)
+        monkeypatch.setenv("ada_netrcfile", netrcfile)
+        config = AdaConfig(netrcfile=netrcfile)
+        with pytest.raises(AdaAuthError, match=r"\$BEARER_TOKEN is set, but empty"):
+            resolve_auth(config=config)
+
+    def test_explicit_arguments_still_win(self, monkeypatch, netrcfile):
+        monkeypatch.setenv("BEARER_TOKEN", "")
+        assert isinstance(resolve_auth(token="tok"), TokenAuth)
+        assert isinstance(resolve_auth(netrc=netrcfile), NetrcAuth)
+
+    def test_unset_is_not_an_error(self, monkeypatch, netrcfile):
+        monkeypatch.delenv("BEARER_TOKEN", raising=False)
+        monkeypatch.delenv("ada_tokenfile", raising=False)
+        monkeypatch.delenv("ada_tokenclient", raising=False)
+        monkeypatch.setenv("ada_netrcfile", netrcfile)
+        assert isinstance(resolve_auth(), NetrcAuth)
+
+    def test_token_is_used(self, monkeypatch):
+        monkeypatch.setenv("BEARER_TOKEN", "tok")
+        auth = resolve_auth()
+        assert isinstance(auth, TokenAuth)
+        assert auth.token == "tok"
+        assert auth.source == "$BEARER_TOKEN"
+
+    @pytest.mark.parametrize("value", EMPTY_BEARER_TOKENS)
+    def test_required_and_empty(self, monkeypatch, value):
+        monkeypatch.setenv("BEARER_TOKEN", value)
+        with pytest.raises(AdaAuthError, match=r"\$BEARER_TOKEN is set, but empty"):
+            bearer_token_from_env(required=True)
+
+    def test_required_and_unset(self, monkeypatch):
+        monkeypatch.delenv("BEARER_TOKEN", raising=False)
+        with pytest.raises(AdaAuthError, match=r"--token was specified, but .* is not set"):
+            bearer_token_from_env(required=True)

@@ -102,8 +102,9 @@ class AdaClient:
     Raises:
         AdaConfigError: If no API URL is given, or it does not start
             with ``https://``.
-        AdaAuthError: If no authentication method is found, or the
-            credentials can't be read (e.g. a missing proxy file).
+        AdaAuthError: If no authentication method is found, the
+            credentials can't be read (e.g. a missing proxy file), or
+            ``$BEARER_TOKEN`` is set but empty.
         AdaTokenExpiredError: If the token or proxy has expired, or
             expires within 60 seconds.
         AdaSecurityError: If a token, netrc or config file is readable

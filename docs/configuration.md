@@ -30,6 +30,12 @@ variable, raising an error if it is not set. It is mutually exclusive with
 of these is given, `$BEARER_TOKEN` is still used automatically when set (see
 [Environment Variables](#environment-variables)).
 
+If `$BEARER_TOKEN` is set but empty, ADA refuses it with an error, instead
+of silently using another authentication method (which may have other
+permissions). An empty variable usually means that the command that should
+have set it failed, e.g. `export BEARER_TOKEN=$(ada-cli getmacaroon ...)`.
+Unset it (`unset BEARER_TOKEN`) to use another method.
+
 The CLI `--netrc` flag does not take a value; it explicitly selects netrc-based
 password authentication from `~/.netrc`. Use `--netrcfile PATH` instead to use a
 different file. Either way, the file must exist and must not be world-readable
