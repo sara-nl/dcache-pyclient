@@ -231,6 +231,68 @@ class TestNotADcacheApi:
             api._handle_response(_api_response(404, "<html></html>", url=url))
 
 
+
+class TestWrongApiPath:
+    """An API address that doesn't end with /api/v1 or /api/v2 (#100)."""
+
+    FRONTEND = "https://dcache.surf.example:3880"
+
+    def _api(self, make_jwt_token, base, well_known=None, server="dCache/12.2.0"):
+        def handler(request):
+            if str(request.url) == f"{self.FRONTEND}/.well-known/wlcg-tape-rest-api" \
+                    and well_known is not None:
+                return well_known
+            # The frontend answers paths outside the REST API with JSON too.
+            return httpx.Response(
+                404, headers={"Server": server} if server else {},
+                json={"message": "Not Found", "url": str(request.url), "status": "404"},
+            )
+
+        api = DcacheAPI(base, TokenAuth(make_jwt_token()))
+        api._client = httpx.Client(transport=httpx.MockTransport(handler))
+        return api
+
+    @pytest.mark.parametrize("path", ["/api/v", "/api", "", "/api/v3"])
+    def test_suggests_published_api(self, make_jwt_token, path):
+        api = self._api(make_jwt_token, self.FRONTEND + path,
+                        _well_known(f"{self.FRONTEND}/api/v1/tape"))
+        with pytest.raises(AdaAPIAddressError) as exc_info:
+            api.get("user")
+        message = str(exc_info.value)
+        assert message.startswith(
+            f"The API address {self.FRONTEND}{path} doesn't end with /api/v1 or "
+            "/api/v2, and dCache answered 404 Not Found."
+        )
+        assert f"Try --api {self.FRONTEND}/api/v1" in message
+        assert exc_info.value.suggested_api == f"{self.FRONTEND}/api/v1"
+
+    def test_without_well_known(self, make_jwt_token):
+        api = self._api(make_jwt_token, f"{self.FRONTEND}/api/v")
+        with pytest.raises(AdaAPIAddressError) as exc_info:
+            api.get("user")
+        assert "usually ends with /api/v1" in str(exc_info.value)
+        assert exc_info.value.suggested_api == ""
+
+    def test_other_server_is_not_asked_for_the_api(self, make_jwt_token):
+        api = self._api(make_jwt_token, f"{self.FRONTEND}/api/v",
+                        _well_known(f"{self.FRONTEND}/api/v1/tape"), server="nginx")
+        with pytest.raises(AdaAPIAddressError) as exc_info:
+            api.get("user")
+        assert ", and the server answered 404 Not Found." in str(exc_info.value)
+        assert exc_info.value.suggested_api == ""
+
+    @pytest.mark.parametrize("path", ["/api/v1", "/api/v2", "/dcache/api/v1"])
+    def test_right_path_is_not_found(self, make_jwt_token, path):
+        api = self._api(make_jwt_token, self.FRONTEND + path)
+        with pytest.raises(AdaNotFoundError):
+            api.get("namespace/%2Fpnfs%2Fmissing")
+
+    def test_only_requests_to_the_api_address_are_checked(self, make_jwt_token):
+        # e.g. /scripts/config.js on the API server, for door discovery
+        api = self._api(make_jwt_token, f"{self.FRONTEND}/api/v")
+        with pytest.raises(AdaNotFoundError):
+            api.get_absolute(f"{self.FRONTEND}/scripts/config.js")
+
 # ---- The API address doesn't speak TLS at all (#100) ----
 
 def _ssl_error(cls=ssl.SSLError, reason=None):

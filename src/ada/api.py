@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import ssl
 from typing import Any, Callable, Iterator, Optional
 from urllib.parse import urlsplit
@@ -88,6 +89,9 @@ def build_ssl_kwargs(auth: AuthProvider, verify: bool) -> dict[str, Any]:
         kwargs["verify"] = ssl_ctx
     return kwargs
 
+
+# The path of dCache's REST API; see DcacheAPI._api_path_error.
+_API_PATH = re.compile(r"/api/v[12]$")
 
 # Reasons OpenSSL gives when the server doesn't answer with TLS, e.g.
 # because it's a GridFTP door (which sends "220 ..." first), an xrootd
@@ -528,6 +532,12 @@ class DcacheAPI:
             and url.path.startswith(base.path.rstrip("/") + "/")
         )
 
+    @staticmethod
+    def _first_url(response: httpx.Response) -> httpx.URL:
+        """The URL that was requested, before any redirects."""
+        first = response.history[0] if response.history else response
+        return first.request.url
+
     def _is_api_response(self, response: httpx.Response) -> bool:
         """Whether an error response seems to come from the dCache REST API.
 
@@ -539,8 +549,7 @@ class DcacheAPI:
         counts as the API's, so as not to blame the address without
         evidence.
         """
-        first = response.history[0] if response.history else response
-        if not self._is_api_url(first.request.url):
+        if not self._is_api_url(self._first_url(response)):
             return True
         text = response.text
         if not text.strip():
@@ -585,6 +594,44 @@ class DcacheAPI:
             message += (
                 " Check --api, $ada_api or api= in ada.conf. The address "
                 "usually includes a port, e.g. "
+                "https://dcache.example.org:3880/api/v1."
+            )
+        return AdaAPIAddressError(
+            message,
+            api=self.base_url,
+            status_code=response.status_code,
+            server=server,
+            suggested_api=suggested,
+        )
+
+    def _api_path_error(self, response: httpx.Response) -> AdaAPIAddressError:
+        """Build the error for a 403 or 404 when the API address has a wrong path.
+
+        dCache's REST API is at ``/api/v1`` (or ``/api/v2``). With another
+        path, e.g. ``/api/v``, the frontend answers every request with a
+        404 in JSON, just like the REST API does for a missing file, so
+        the response itself doesn't show that the address is wrong.
+        The frontend publishes the REST API address in the same way as
+        a WebDAV door (see :meth:`_api_from_well_known`).
+        """
+        server = response.headers.get("server", "")
+        answer = f"{response.status_code} {response.reason_phrase}".strip()
+        is_dcache = server.lower().startswith("dcache")
+        suggested = self._api_from_well_known(response.url) if is_dcache else ""
+        message = (
+            f"The API address {self.base_url} doesn't end with /api/v1 or "
+            f"/api/v2, and {'dCache' if is_dcache else 'the server'} answered "
+            f"{answer}."
+        )
+        if suggested:
+            message += (
+                f" This dCache instance says its REST API is at {suggested}. "
+                f"Try --api {suggested}, or set api={suggested} in ada.conf."
+            )
+        else:
+            message += (
+                " Check --api, $ada_api or api= in ada.conf. The address "
+                "usually ends with /api/v1, e.g. "
                 "https://dcache.example.org:3880/api/v1."
             )
         return AdaAPIAddressError(
@@ -653,6 +700,9 @@ class DcacheAPI:
             raise authentication_error(response, self.auth)
         if status in (403, 404) and not self._is_api_response(response):
             raise self._api_address_error(response)
+        if status in (403, 404) and not _API_PATH.search(self.base_url) \
+                and self._is_api_url(self._first_url(response)):
+            raise self._api_path_error(response)
         if status == 404:
             path = self._namespace_path(response.url)
             raise AdaNotFoundError(
