@@ -29,7 +29,10 @@ so keep these principles in mind with every change:
 - **Fail early.** Validate as much as possible before doing the real
   work, so a problem is reported right away instead of halfway through
   or after a long wait. For example, ADA checks a token (expiry,
-  permissions, IP caveats) before using it.
+  permissions, IP caveats) before using it. Commands that inspect
+  credentials, such as `viewtoken`, are the exception: they should
+  show what's wrong with a token (e.g. that it has expired) instead of
+  refusing it.
 - **Prevent problems.** Don't let the user walk into trouble that ADA
   can foresee. For example, ADA refuses to download a file that is only
   on tape: dCache would stage it while the connection waits, which can
