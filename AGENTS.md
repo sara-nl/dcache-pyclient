@@ -29,7 +29,10 @@ so keep these principles in mind with every change:
 - **Fail early.** Validate as much as possible before doing the real
   work, so a problem is reported right away instead of halfway through
   or after a long wait. For example, ADA checks a token (expiry,
-  permissions, IP caveats) before using it.
+  permissions, IP caveats) before using it. Commands that inspect
+  credentials, such as `viewtoken`, are the exception: they should
+  show what's wrong with a token (e.g. that it has expired) instead of
+  refusing it.
 - **Prevent problems.** Don't let the user walk into trouble that ADA
   can foresee. For example, ADA refuses to download a file that is only
   on tape: dCache would stage it while the connection waits, which can
@@ -71,8 +74,15 @@ change:
 .venv/bin/pytest tests/unit
 ```
 
+**Platforms:** ADA is meant for Linux, in particular cluster login
+nodes (e.g. EL 9), and should also work on macOS.
+ADA should support EL 10 systems because they will be mainstream soon.
+Windows is not supported: the config security checks rely on Unix file
+permissions. CI only tests on Linux. Don't add platform-specific code
+without keeping Linux and macOS working.
+
 CI tests Python 3.9 to 3.15. **Keep Python 3.9 working**: it is the system
-Python of RHEL 9, which many cluster users have. Use
+Python of EL 9, which many cluster users have. Use
 `from __future__ import annotations` for `X | Y` and `list[str]` in
 annotations, and avoid 3.10+ features at runtime (`match`,
 `X | Y` outside annotations, `zip(strict=...)`, etc.).
@@ -113,6 +123,12 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 - **Errors:** raise a subclass of `AdaError` from `exceptions.py`, not a
   bare exception. Write the message for the user (see
   [Philosophy](#philosophy)).
+- **Dependencies:** keep the number of external dependencies small.
+  ADA runs on clusters where users can't always install packages
+  freely, and every dependency must keep working with Python 3.9.
+  Prefer the standard library; the only required dependency is
+  `httpx`, and `liboidcagent` is optional. Discuss a new dependency
+  with the maintainer before adding it.
 - **Synchronous HTTP:** ADA uses a sync `httpx.Client`. Keep the public
   API synchronous (see #92 for plans on concurrency).
 - **HTTP/1.1:** dCache gives the reason for a 401 only in the HTTP/1.1
@@ -137,12 +153,15 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 ## Git and GitHub workflow
 
 - Upstream is `sara-nl/dcache-pyclient`. Maintainers work from their own
-  fork and open pull requests to upstream `main`. 
+  fork and open pull requests to upstream `main`.
 - Never commit directly to upstream.
 - One branch per issue, created from the latest upstream `main`, named
   `<issue number>-<short-description>` (e.g. `79-not-found-path`).
 - Commit messages: a short imperative summary, a blank line, then why
   the change was made. Add `Fixes #<issue>` when it closes an issue.
+- If you are a coding agent, add yourself as co-author of your commits
+  with a `Co-Authored-By:` trailer that names you (e.g. the model),
+  so it is transparent which changes were made with an agent.
 - Don't commit, push, force-push, delete branches or open pull requests
   without the maintainer's go-ahead. Never touch other people's branches.
 - Never push changes to `.github/workflows/` yourself. Propose the
@@ -155,8 +174,12 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 ## dCache notes
 
 - REST API reference: `https://<host>:<port>/api/v1/swagger.json` (may
-  need authentication) and the
-  [dCache User Guide](https://dcache.org/manuals/UserGuide-current/).
+  need authentication).
+- dCache documentation: <https://dcache.org/documentation/>. The User
+  Guide is the manual for users; The Book is the manual for dCache
+  admins. Both are numbered like the dCache release they belong to.
+  ADA must support the Golden Releases (dCache's long-term supported
+  releases) and keep supporting them as long as they are supported.
 - `GET namespace/<dir>?children=true&checksum=true` returns the
   checksums of all children in one request.
 - Labels are visible to all users of a dCache instance, together with
@@ -164,9 +187,39 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
   this in the docs.
 - `GET usersession` only works with a dCache View browser session
   cookie, not with tokens or passwords; use `GET user` instead.
+- A dCache instance usually consists of many servers: the REST API,
+  the WebDAV doors and the pools often run on different hosts (test
+  instances may have them all on one host, which can be misleading).
+  Don't assume that they share a host, e.g. when looking up
+  credentials (#109).
+- ADA can find a WebDAV door from the API address
+  (`discover_webdav_door()` in `src/ada/webdav.py`): from the `url =`
+  in an rclone tokenfile, from `dcache-view.endpoints.webdav` in the
+  frontend's `/scripts/config.js`, or from `GET doors`. What these
+  return depends on how the dCache admin configured them: the
+  `config.js` entry may be empty, and `GET doors` may list no door
+  that fits (https, root `/`, read and write access).
+- The other way round, a WebDAV door may serve
+  `/.well-known/wlcg-tape-rest-api`, a JSON file for WLCG whose
+  `endpoints[].uri` is the API's tape endpoint, e.g.
+  `https://dcache.example.org:3880/api/v1/tape`; strip `/tape` to get
+  the API address. WLCG Tier-1 sites configure this; other dCache
+  instances most likely don't. dCache ships an example file pointing
+  to `example.org`, so don't trust the URI blindly. ADA doesn't use
+  this yet.
+- A WebDAV door may redirect a transfer to a pool, on another host and
+  port, e.g. `https://pool.example.org:23512/<path>?dcache-http-uuid=...&dcache-http-ref=...`.
+  That URL itself authorizes the transfer, once: the pool needs no
+  credentials. Don't send credentials to the redirect target (#110). Doors
+  can also be configured to proxy the data instead of redirecting.
 - Files that are only on tape (nearline) must be staged before
   download; ADA refuses to download them, because dCache would otherwise
   stage silently while the connection waits.
+- Some projects don't allow their users to list directories: a lookup
+  or download of a known path works, but a listing gives 403. Never
+  make a listing a precondition for an operation that doesn't need
+  one (download, upload, stat, ...); check a path with a stat
+  (`GET namespace/<path>`) instead.
 - dCache instances are shared. Don't run load tests or unbounded
   parallel requests against them.
 
