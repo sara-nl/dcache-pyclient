@@ -56,7 +56,7 @@ following information (see `tests/env.json` for a template):
     "tokenfile": "tokenfile.conf"
 }
 ```
-where `user_homedir_on_dcache` is the full path of the user's home directory on dCache; `testdir` is the directory in which test data will be written (without `user_homedir_on_dcache` in front); `tokenfile.conf` is an rclone config file that can be created with [`get-macaroon`](https://doc.spider.surfsara.nl/en/latest/Pages/storage/ada-interface.html#create-a-macaroon).
+where `user_homedir_on_dcache` is the full path of the user's home directory on dCache; `testdir` is the directory in which test data will be written (without `user_homedir_on_dcache` in front); `tokenfile.conf` is an rclone config file that can be created with [`ada-cli getmacaroon`](https://sara-nl.github.io/dcache-pyclient/usage.html#obtaining-macaroons), e.g. `ada-cli --netrc getmacaroon <path> --output tokenfile tokenfile.conf`.
 
 Then run:
 ```

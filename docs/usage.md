@@ -226,8 +226,10 @@ With `--output` you choose what ADA gives you:
   `share.conf`. You can use it with `ada-cli --tokenfile share.conf`,
   and with rclone, with the name as the remote name:
   `rclone --config share.conf ls share:/pnfs/example.org/data/project`.
-  An existing tokenfile is overwritten, but ADA refuses to overwrite a
-  file that doesn't look like a tokenfile.
+
+  **Warning:** an existing file with that name is always overwritten,
+  without asking and whatever it contains. Check the name before you
+  run the command.
 
 ADA logs the properties of each macaroon you obtain, including its
 unique ID (`iid`), in `~/.ada/macaroons.log` (one JSON object per line;

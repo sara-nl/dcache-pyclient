@@ -745,8 +745,10 @@ def write_tokenfile(result: MacaroonResult, filename: str) -> Path:
     The file can be used with ``ada-cli --tokenfile`` (its ``url`` line
     tells ADA which WebDAV door to use) and as an rclone config file,
     with the file name (without ``.conf``) as the remote name. The file
-    gets permissions 600. An existing tokenfile is overwritten, but a
-    file that doesn't look like a tokenfile is not.
+    gets permissions 600.
+
+    An existing file is always overwritten, without asking, whatever
+    it contains.
 
     Args:
         result: The macaroon.
@@ -757,8 +759,8 @@ def write_tokenfile(result: MacaroonResult, filename: str) -> Path:
         The path of the file.
 
     Raises:
-        AdaPathError: If the file is a directory, or exists and doesn't
-            look like a tokenfile.
+        AdaPathError: If the file is a directory, or its directory
+            doesn't exist.
     """
     path = check_tokenfile_target(filename)
     remote = re.sub(r"[^\w.-]", "_", path.stem) or "dcache"
@@ -779,7 +781,9 @@ def write_tokenfile(result: MacaroonResult, filename: str) -> Path:
 
 
 def check_tokenfile_target(filename: str) -> Path:
-    """Check that a macaroon may be saved in a file, before obtaining it.
+    """Check that a macaroon can be saved in a file, before obtaining it.
+
+    An existing file is not a problem: it is overwritten.
 
     Args:
         filename: The file to write. ``.conf`` is added if it doesn't
@@ -789,8 +793,8 @@ def check_tokenfile_target(filename: str) -> Path:
         The path of the file, ending with ``.conf``.
 
     Raises:
-        AdaPathError: If the file is a directory, exists and doesn't
-            look like a tokenfile, or its directory doesn't exist.
+        AdaPathError: If the file is a directory, or its directory
+            doesn't exist.
     """
     path = Path(filename).expanduser()
     if path.is_dir():
@@ -807,34 +811,9 @@ def check_tokenfile_target(filename: str) -> Path:
         raise AdaPathError(
             f"'{path}' is a directory. Give another name for the tokenfile."
         )
-    if path.exists() and not _looks_like_tokenfile(path):
-        raise AdaPathError(
-            f"'{path}' already exists and doesn't look like a tokenfile, so ADA "
-            "doesn't overwrite it. Choose another file name, or remove the file first."
-        )
     if not path.parent.is_dir():
         raise AdaPathError(f"Directory '{path.parent}' does not exist.")
     return path
-
-
-def _looks_like_tokenfile(path: Path) -> bool:
-    """Check whether an existing file looks like a tokenfile.
-
-    That is: empty, an rclone config with a ``bearer_token`` line, or a
-    single line without spaces (a bare token).
-    """
-    try:
-        if path.stat().st_size > 1024 * 1024:
-            return False
-        content = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return False
-    lines = [line.strip() for line in content.splitlines() if line.strip()]
-    if not lines:
-        return True
-    if any(line.startswith("bearer_token") for line in lines):
-        return True
-    return len(lines) == 1 and not re.search(r"\s", lines[0])
 
 
 def default_log_path() -> Path:

@@ -447,8 +447,8 @@ def parse_args() -> argparse.ArgumentParser:
              "to open in a browser. 'tokenfile NAME': save the macaroon in "
              "NAME.conf (.conf is added if NAME doesn't end with it), in "
              "rclone config format, with remote NAME; usable with "
-             "--tokenfile and with rclone. An existing tokenfile is "
-             "overwritten.")
+             "--tokenfile and with rclone. Warning: an existing file "
+             "with that name is always overwritten, without asking.")
 
     # setxattr
     parser_setxattr = subparsers.add_parser(

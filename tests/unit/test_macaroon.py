@@ -659,8 +659,10 @@ class TestWriteTokenfile:
         "",
         "[old]\ntype = webdav\nbearer_token = oldtoken\n",
         "oldtokenwithoutspaces\n",
+        # Not a tokenfile: overwritten as well, ADA doesn't check
+        "important notes\nsecond line\n",
     ])
-    def test_overwrites_tokenfile(self, tmp_path, old_content):
+    def test_overwrites_existing_file(self, tmp_path, old_content):
         target = tmp_path / "token.conf"
         target.write_text(old_content)
         target.chmod(0o644)
@@ -668,14 +670,6 @@ class TestWriteTokenfile:
         write_tokenfile(result, str(target))
         assert result.macaroon in target.read_text()
         assert stat.S_IMODE(target.stat().st_mode) == 0o600
-
-    @pytest.mark.parametrize("old_content", ["important notes\nsecond line\n", "two words\n"])
-    def test_refuses_other_file(self, tmp_path, old_content):
-        target = tmp_path / "notes.conf"
-        target.write_text(old_content)
-        with pytest.raises(AdaPathError, match="doesn't look like a tokenfile"):
-            write_tokenfile(make_result(), str(target))
-        assert target.read_text() == old_content
 
     @pytest.mark.parametrize("name, filename, remote", [
         ("share", "share.conf", "share"),
@@ -811,10 +805,9 @@ class TestGetmacaroonCommand:
         assert result.macaroon in target.read_text()
 
     def test_tokenfile_target_checked_before_request(self, tmp_path):
-        target = tmp_path / "notes.conf"
-        target.write_text("important notes\nsecond line\n")
+        target = tmp_path / "missing-directory" / "share.conf"
         with patch("ada.cli.commands.__get_client__") as get_client:
-            with pytest.raises(AdaPathError):
+            with pytest.raises(AdaPathError, match="does not exist"):
                 commands.getmacaroon(_cli_args(output=["tokenfile", str(target)]))
         get_client.assert_not_called()
 
