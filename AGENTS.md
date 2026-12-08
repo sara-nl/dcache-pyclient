@@ -173,8 +173,12 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 
 ## dCache notes
 
-- REST API reference: `https://<host>:<port>/api/v1/swagger.json` (may
-  need authentication).
+- REST API reference: `https://<host>:<port>/api/v1/openapi.json`
+  (OpenAPI 3) on newer dCache versions, and
+  `https://<host>:<port>/api/v1/swagger.json` (Swagger 2.0) on older
+  ones. An instance serves one of the two and answers 404 for the
+  other, so try both. They may need authentication: without it, both
+  answer 401.
 - dCache documentation: <https://dcache.org/documentation/>. The User
   Guide is the manual for users; The Book is the manual for dCache
   admins. Both are numbered like the dCache release they belong to.
