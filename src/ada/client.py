@@ -72,11 +72,11 @@ class AdaClient:
         api: URL of the dCache REST API, e.g.
             ``"https://dcache.example.org:3880/api/v1"``. Must start
             with ``https://``. Overrides the ``api`` config setting.
+        token: Bearer token (macaroon or OIDC token) as a string.
         tokenfile: File with a bearer token (macaroon or OIDC token):
             either an rclone config file with a ``bearer_token`` line,
             or a file with only the token. Must not be readable or
             writable by others.
-        token: Bearer token (macaroon or OIDC token) as a string.
         tokenclient: Name of an oidc-agent account to get OIDC tokens
             from. Needs oidc-agent to be installed and running, and
             ``pip install 'dcache-pyclient[oidc-agent]'``.
@@ -125,8 +125,8 @@ class AdaClient:
     def __init__(
         self,
         api: Optional[str] = None,
-        tokenfile: Optional[str] = None,
         token: Optional[str] = None,
+        tokenfile: Optional[str] = None,
         tokenclient: Optional[str] = None,
         netrc: Optional[str] = None,
         proxy: Optional[str] = None,
