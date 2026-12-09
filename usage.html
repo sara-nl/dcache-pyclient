@@ -52,6 +52,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#basic-examples">Basic examples</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#advanced-examples">Advanced examples</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#set-labels-and-extended-attributes">Set labels and extended attributes</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#obtaining-macaroons">Obtaining macaroons</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#using-different-authentication-methods">Using different authentication methods</a></li>
 </ul>
 </li>
@@ -121,6 +122,7 @@ For more information on how to use <code class="docutils literal notranslate"><s
     <span class="n">upload</span>              <span class="n">Upload</span> <span class="n">a</span> <span class="n">local</span> <span class="n">file</span> <span class="n">to</span> <span class="n">dCache</span><span class="o">.</span>
     <span class="n">download</span>            <span class="n">Download</span> <span class="n">a</span> <span class="n">file</span> <span class="kn">from</span><span class="w"> </span><span class="nn">dCache.</span>
     <span class="n">viewtoken</span>           <span class="n">Decode</span> <span class="ow">and</span> <span class="n">show</span> <span class="n">the</span> <span class="n">properties</span> <span class="n">of</span> <span class="n">the</span> <span class="n">current</span> <span class="n">token</span><span class="o">.</span>
+    <span class="n">getmacaroon</span>         <span class="n">Obtain</span> <span class="n">a</span> <span class="n">macaroon</span><span class="p">:</span> <span class="n">a</span> <span class="n">token</span> <span class="n">to</span> <span class="n">share</span> <span class="n">data</span> <span class="ow">or</span> <span class="n">delegate</span> <span class="n">access</span><span class="o">.</span>
     <span class="n">setxattr</span>            <span class="n">Set</span> <span class="n">extended</span> <span class="n">attributes</span> <span class="n">on</span> <span class="n">a</span> <span class="n">file</span><span class="o">.</span>
     <span class="n">rmxattr</span>             <span class="n">Remove</span> <span class="n">one</span> <span class="n">extended</span> <span class="n">attribute</span><span class="p">,</span> <span class="ow">or</span> <span class="nb">all</span><span class="p">,</span> <span class="kn">from</span><span class="w"> </span><span class="nn">a</span> <span class="n">file</span><span class="o">.</span>
     <span class="n">lsxattr</span>             <span class="n">List</span> <span class="n">extended</span> <span class="n">attributes</span> <span class="n">of</span> <span class="n">a</span> <span class="n">file</span><span class="p">,</span> <span class="ow">or</span> <span class="n">check</span> <span class="n">a</span> <span class="n">specific</span> <span class="n">key</span><span class="o">.</span>
@@ -270,6 +272,81 @@ they are not shown to every user of the dCache instance.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findxattr</span> <span class="o">--</span><span class="nb">all</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">/</span> <span class="s2">&quot;^test*&quot;</span>
 </pre></div>
 </div>
+</section>
+<section id="obtaining-macaroons">
+<h3>Obtaining macaroons<a class="headerlink" href="#obtaining-macaroons" title="Link to this heading"></a></h3>
+<p>A macaroon is a bearer token that dCache issues on request. It
+authorizes <strong>anyone who has it</strong>, within the restrictions (caveats) you
+give it. You can use it to share data with others, or to give a job or
+script only the access it needs.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">--</span><span class="n">netrc</span> <span class="o">--</span><span class="n">api</span> <span class="o">&lt;</span><span class="n">URL</span><span class="o">&gt;</span> <span class="n">getmacaroon</span> <span class="o">/</span><span class="n">pnfs</span><span class="o">/</span><span class="n">example</span><span class="o">.</span><span class="n">org</span><span class="o">/</span><span class="n">data</span><span class="o">/</span><span class="n">project</span> \
+        <span class="o">--</span><span class="n">permissions</span> <span class="n">DOWNLOAD</span><span class="p">,</span><span class="n">LIST</span> <span class="o">--</span><span class="n">duration</span> <span class="mi">7</span><span class="n">d</span> <span class="o">--</span><span class="n">ip</span> <span class="mf">192.0.2.0</span><span class="o">/</span><span class="mi">24</span>
+</pre></div>
+</div>
+<p>Restrict a macaroon as much as possible, to limit the damage when it
+gets into the wrong hands:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--permissions</span></code>: only the activities that are needed (default:
+<code class="docutils literal notranslate"><span class="pre">DOWNLOAD,LIST</span></code>). Possible: <code class="docutils literal notranslate"><span class="pre">DOWNLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">UPLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span></code>, <code class="docutils literal notranslate"><span class="pre">MANAGE</span></code>
+(rename/move), <code class="docutils literal notranslate"><span class="pre">LIST</span></code>, <code class="docutils literal notranslate"><span class="pre">READ_METADATA</span></code>, <code class="docutils literal notranslate"><span class="pre">UPDATE_METADATA</span></code>, <code class="docutils literal notranslate"><span class="pre">STAGE</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">ALL</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--duration</span></code>: as short as possible (default: <code class="docutils literal notranslate"><span class="pre">12h</span></code>). Use a number with
+a unit <code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">m</span></code> (minutes), <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">d</span></code> or <code class="docutils literal notranslate"><span class="pre">w</span></code> (e.g. <code class="docutils literal notranslate"><span class="pre">30m</span></code>, <code class="docutils literal notranslate"><span class="pre">7d</span></code>,
+<code class="docutils literal notranslate"><span class="pre">1d12h</span></code>), or an ISO 8601 duration (e.g. <code class="docutils literal notranslate"><span class="pre">PT12H</span></code>). Months and years are
+not supported. dCache may refuse a validity that is longer than it
+allows.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--ip</span></code>: the addresses or subnets where the macaroon will be used, e.g.
+<code class="docutils literal notranslate"><span class="pre">192.0.2.0/24,2001:db8::/32</span></code>. A system may have both an IPv4 and an
+IPv6 address; add both. <code class="docutils literal notranslate"><span class="pre">--ip</span> <span class="pre">auto</span></code> uses the public address(es) of the
+system you run ADA on. You can combine it with other addresses, e.g.
+<code class="docutils literal notranslate"><span class="pre">--ip</span> <span class="pre">auto,192.0.2.0/24</span></code> for a macaroon that works both on your own
+system and on someone else’s. A default can be set with <code class="docutils literal notranslate"><span class="pre">macaroon_ip</span></code> in
+<code class="docutils literal notranslate"><span class="pre">ada.conf</span></code>, e.g. by a sysadmin in <code class="docutils literal notranslate"><span class="pre">/etc/ada.conf</span></code> for the subnets of the
+local services; <code class="docutils literal notranslate"><span class="pre">--ip</span></code> overrides it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--chroot</span></code>: make the path the root directory of the macaroon, hiding
+the directories above it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--max-file-size</span></code>: the maximum size of an uploaded file, e.g. <code class="docutils literal notranslate"><span class="pre">10G</span></code>
+(10^9 bytes) or <code class="docutils literal notranslate"><span class="pre">10Gi</span></code> (2^30 bytes).</p></li>
+</ul>
+<p>A macaroon can’t give more access than you have yourself. So ADA first
+checks the path, and refuses when it doesn’t exist, when you have no
+access to it, or when you can’t list it and the macaroon allows <code class="docutils literal notranslate"><span class="pre">LIST</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">UPLOAD</span></code> or <code class="docutils literal notranslate"><span class="pre">MANAGE</span></code>, the path may be one that doesn’t exist yet,
+as long as its directory does; ADA then warns, in case of a typo.</p>
+<p>ADA warns when a macaroon has no IP caveat, allows all activities, is
+valid for longer than one week, or stays valid after the OIDC token it
+was obtained with. Send macaroons only through private channels, not by
+email.</p>
+<p>You can’t use a macaroon to obtain a new macaroon. Authenticate with an
+OIDC token (<code class="docutils literal notranslate"><span class="pre">--tokenfile</span></code> with an OIDC token, or <code class="docutils literal notranslate"><span class="pre">--tokenclient</span></code>), a
+username and password (<code class="docutils literal notranslate"><span class="pre">--netrc</span></code>, <code class="docutils literal notranslate"><span class="pre">--netrcfile</span></code>), or an X.509 proxy
+(<code class="docutils literal notranslate"><span class="pre">--proxy</span></code>, <code class="docutils literal notranslate"><span class="pre">--proxyfile</span></code>).</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">--output</span></code> you choose what ADA gives you:</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">macaroon</span></code> (default): only the macaroon is printed on stdout; the
+properties and warnings go to stderr. So you can do
+<code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">BEARER_TOKEN=$(ada-cli</span> <span class="pre">...</span> <span class="pre">getmacaroon</span> <span class="pre">...)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">link</span></code>: a link that opens the path with the macaroon, e.g. in a
+browser. Open it in a private window, so that you’re authenticated by
+the macaroon only.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tokenfile</span> <span class="pre">NAME</span></code>: the macaroon is saved in <code class="docutils literal notranslate"><span class="pre">NAME.conf</span></code>, in rclone
+config format, with permissions 600. ADA adds <code class="docutils literal notranslate"><span class="pre">.conf</span></code> if <code class="docutils literal notranslate"><span class="pre">NAME</span></code>
+doesn’t end with it, so <code class="docutils literal notranslate"><span class="pre">share</span></code> and <code class="docutils literal notranslate"><span class="pre">share.conf</span></code> both give
+<code class="docutils literal notranslate"><span class="pre">share.conf</span></code>. You can use it with <code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">--tokenfile</span> <span class="pre">share.conf</span></code>,
+and with rclone, with the name as the remote name:
+<code class="docutils literal notranslate"><span class="pre">rclone</span> <span class="pre">--config</span> <span class="pre">share.conf</span> <span class="pre">ls</span> <span class="pre">share:/pnfs/example.org/data/project</span></code>.</p>
+<p><strong>Warning:</strong> an existing file with that name is always overwritten,
+without asking and whatever it contains. Check the name before you
+run the command.</p>
+</li>
+</ul>
+<p>ADA logs the properties of each macaroon you obtain, including its
+unique ID (<code class="docutils literal notranslate"><span class="pre">iid</span></code>), in <code class="docutils literal notranslate"><span class="pre">~/.ada/macaroons.log</span></code> (one JSON object per line;
+<code class="docutils literal notranslate"><span class="pre">jq</span> <span class="pre">.</span> <span class="pre">~/.ada/macaroons.log</span></code> shows it more readably). The macaroon itself
+is not logged, so the log can’t be used to steal it.</p>
+<p>For more examples of how to use a macaroon (curl, rclone, browser), see
+the dCache User Guide, chapter
+<a class="reference external" href="https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml">Understanding macaroons</a>.</p>
 </section>
 <section id="using-different-authentication-methods">
 <h3>Using different authentication methods<a class="headerlink" href="#using-different-authentication-methods" title="Link to this heading"></a></h3>

@@ -53,6 +53,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#module-ada.services.checksum">ada.services.checksum module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#module-ada.services.events">ada.services.events module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#module-ada.services.labels">ada.services.labels module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#module-ada.services.macaroon">ada.services.macaroon module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#module-ada.services.namespace">ada.services.namespace module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#module-ada.services.staging">ada.services.staging module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#module-ada.services.system">ada.services.system module</a></li>
@@ -552,6 +553,296 @@ path and the list of matching labels.</p>
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+</section>
+<section id="module-ada.services.macaroon">
+<span id="ada-services-macaroon-module"></span><h2>ada.services.macaroon module<a class="headerlink" href="#module-ada.services.macaroon" title="Link to this heading"></a></h2>
+<p>Macaroon service: obtain macaroons from a dCache WebDAV door.</p>
+<p>A macaroon is a bearer token that dCache issues on request, with
+restrictions (caveats) chosen by the requester: a path, the allowed
+activities, a validity period, client IP addresses and a maximum upload
+size. Anyone who has the macaroon can use it within those restrictions,
+so it can be used to share data, or to give a job only the access it
+needs.</p>
+<p>dCache issues macaroons through a WebDAV door, not through the REST
+API: a <code class="docutils literal notranslate"><span class="pre">POST</span></code> with <code class="docutils literal notranslate"><span class="pre">Content-Type:</span> <span class="pre">application/macaroon-request</span></code>.
+See the dCache User Guide, chapter “Understanding macaroons”.</p>
+<p>This module also has helpers for the CLI: <a class="reference internal" href="#ada.services.macaroon.macaroon_warnings" title="ada.services.macaroon.macaroon_warnings"><code class="xref py py-func docutils literal notranslate"><span class="pre">macaroon_warnings()</span></code></a>,
+<a class="reference internal" href="#ada.services.macaroon.write_tokenfile" title="ada.services.macaroon.write_tokenfile"><code class="xref py py-func docutils literal notranslate"><span class="pre">write_tokenfile()</span></code></a> and <a class="reference internal" href="#ada.services.macaroon.log_macaroon" title="ada.services.macaroon.log_macaroon"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_macaroon()</span></code></a>. The library itself
+never prints warnings or writes files.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.services.macaroon.ACTIVITIES">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">ACTIVITIES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('DOWNLOAD',</span> <span class="pre">'UPLOAD',</span> <span class="pre">'DELETE',</span> <span class="pre">'MANAGE',</span> <span class="pre">'LIST',</span> <span class="pre">'READ_METADATA',</span> <span class="pre">'UPDATE_METADATA',</span> <span class="pre">'STAGE')</span></span><a class="headerlink" href="#ada.services.macaroon.ACTIVITIES" title="Link to this definition"></a></dt>
+<dd><p>The activities a macaroon can allow, as named by dCache.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.services.macaroon.ONE_WEEK">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">ONE_WEEK</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">604800</span></span><a class="headerlink" href="#ada.services.macaroon.ONE_WEEK" title="Link to this definition"></a></dt>
+<dd><p>ADA warns about a validity longer than this. dCache instances may
+refuse a long validity, but not all do.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.parse_permissions">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">parse_permissions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">permissions</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.parse_permissions" title="Link to this definition"></a></dt>
+<dd><p>Parse the activities a macaroon should allow.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>permissions</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>...</em><em>]</em>) – Comma-separated activities, e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;DOWNLOAD,LIST&quot;</span></code>, or a list of them. <code class="docutils literal notranslate"><span class="pre">ALL</span></code> means all
+activities. Not case-sensitive.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The activities, in upper case, without duplicates.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If no activity is given, or one is unknown.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.parse_duration">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">parse_duration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">duration</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.parse_duration" title="Link to this definition"></a></dt>
+<dd><p>Parse the validity of a macaroon.</p>
+<p>Units are not case-sensitive; <code class="docutils literal notranslate"><span class="pre">m</span></code> means minutes, as for staging.
+Months and years are refused, since their length varies; use days
+or weeks instead.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>duration</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – A number with a unit, <code class="docutils literal notranslate"><span class="pre">s</span></code>/<code class="docutils literal notranslate"><span class="pre">sec</span></code> (seconds),
+<code class="docutils literal notranslate"><span class="pre">m</span></code>/<code class="docutils literal notranslate"><span class="pre">min</span></code> (minutes), <code class="docutils literal notranslate"><span class="pre">h</span></code> (hours), <code class="docutils literal notranslate"><span class="pre">d</span></code> (days) or
+<code class="docutils literal notranslate"><span class="pre">w</span></code> (weeks), e.g. <code class="docutils literal notranslate"><span class="pre">&quot;12h&quot;</span></code>, or several of them, e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;1d12h&quot;</span></code>. Or an ISO 8601 duration, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;PT12H&quot;</span></code>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The duration in seconds.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If the duration can’t be parsed, uses
+    months or years, or is zero.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)">int</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.iso_duration">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">iso_duration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">seconds</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.iso_duration" title="Link to this definition"></a></dt>
+<dd><p>Format a number of seconds as an ISO 8601 duration.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>seconds</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – A positive number of seconds.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>E.g. <code class="docutils literal notranslate"><span class="pre">&quot;PT12H&quot;</span></code> for 43200, or <code class="docutils literal notranslate"><span class="pre">&quot;P1DT6H&quot;</span></code> for 108000.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.parse_size">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">parse_size</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">size</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.parse_size" title="Link to this definition"></a></dt>
+<dd><p>Parse a file size.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>size</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – A number of bytes, or a number with a unit: <code class="docutils literal notranslate"><span class="pre">K</span></code>, <code class="docutils literal notranslate"><span class="pre">M</span></code>,
+<code class="docutils literal notranslate"><span class="pre">G</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code> or <code class="docutils literal notranslate"><span class="pre">P</span></code> for powers of 1000 (with or without
+<code class="docutils literal notranslate"><span class="pre">B</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;10G&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;10GB&quot;</span></code>), or <code class="docutils literal notranslate"><span class="pre">Ki</span></code>, <code class="docutils literal notranslate"><span class="pre">Mi</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Gi</span></code>, <code class="docutils literal notranslate"><span class="pre">Ti</span></code> or <code class="docutils literal notranslate"><span class="pre">Pi</span></code> for powers of 1024 (e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;10Gi&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;10GiB&quot;</span></code>). Not case-sensitive.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The size in bytes.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If the size can’t be parsed or is zero.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)">int</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.parse_ip">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">parse_ip</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ip</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.parse_ip" title="Link to this definition"></a></dt>
+<dd><p>Parse the client addresses a macaroon should be restricted to.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ip</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>...</em><em>]</em>) – Comma-separated IP addresses and/or subnets (IPv4 or IPv6),
+e.g. <code class="docutils literal notranslate"><span class="pre">&quot;145.100.0.0/16,2001:610:108::/48&quot;</span></code>, or a list of
+them. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> means the public address(es) of this
+system, looked up through an external service; it can be
+combined with other items, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;auto,192.0.2.0/24&quot;</span></code>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The addresses and subnets, without duplicates. An address found
+for <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> is left out if a given subnet already contains it.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If an address or subnet is invalid, or
+    <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> can’t determine this system’s public address.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="ada.services.macaroon.MacaroonService">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">MacaroonService</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_ip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">http_client</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.MacaroonService" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>Obtain macaroons from a dCache WebDAV door.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>api</strong> (<a class="reference internal" href="ada.html#ada.api.DcacheAPI" title="ada.api.DcacheAPI"><em>DcacheAPI</em></a>) – Client for the dCache REST API, used to find a WebDAV door,
+and for its authentication and TLS settings.</p></li>
+<li><p><strong>default_ip</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – IP caveat to use when none is given, e.g. from the
+<code class="docutils literal notranslate"><span class="pre">macaroon_ip</span></code> config setting.</p></li>
+<li><p><strong>http_client</strong> (<em>Optional</em><em>[</em><em>httpx.Client</em><em>]</em>) – HTTP client to use for the request to the door.
+Created when needed if not given (mainly for tests).</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="ada.services.macaroon.MacaroonService.get_macaroon">
+<span class="sig-name descname"><span class="pre">get_macaroon</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">permissions</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'DOWNLOAD,LIST'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">duration</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'12h'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chroot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_upload</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.MacaroonService.get_macaroon" title="Link to this definition"></a></dt>
+<dd><p>Obtain a macaroon for a dCache path.</p>
+<p>See <a class="reference internal" href="ada.html#ada.client.AdaClient.get_macaroon" title="ada.client.AdaClient.get_macaroon"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ada.client.AdaClient.get_macaroon()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.models.MacaroonResult" title="ada.models.MacaroonResult"><em>MacaroonResult</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.macaroon_warnings">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">macaroon_warnings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.macaroon_warnings" title="Link to this definition"></a></dt>
+<dd><p>Check a new macaroon for risky properties.</p>
+<p>A macaroon authorizes anyone who has it, so it should have as few
+permissions, as short a validity and as few client addresses as
+possible. This function only reports; it never refuses.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>result</strong> (<a class="reference internal" href="ada.html#ada.models.MacaroonResult" title="ada.models.MacaroonResult"><em>MacaroonResult</em></a>) – The new macaroon.</p></li>
+<li><p><strong>auth</strong> (<a class="reference internal" href="ada.html#ada.auth.AuthProvider" title="ada.auth.AuthProvider"><em>AuthProvider</em></a><em> | </em><em>None</em>) – The authentication method it was obtained with, to warn
+when the macaroon outlives the OIDC token.</p></li>
+<li><p><strong>now</strong> (<a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.15)"><em>datetime</em></a><em> | </em><em>None</em>) – The current time (for tests).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Warnings for the user; empty if there are none.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.write_tokenfile">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">write_tokenfile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filename</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.write_tokenfile" title="Link to this definition"></a></dt>
+<dd><p>Save a macaroon in a tokenfile, in rclone config format.</p>
+<p>The file can be used with <code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">--tokenfile</span></code> (its <code class="docutils literal notranslate"><span class="pre">url</span></code> line
+tells ADA which WebDAV door to use) and as an rclone config file,
+with the file name (without <code class="docutils literal notranslate"><span class="pre">.conf</span></code>) as the remote name. The file
+gets permissions 600.</p>
+<p>An existing file is always overwritten, without asking, whatever
+it contains.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>result</strong> (<a class="reference internal" href="ada.html#ada.models.MacaroonResult" title="ada.models.MacaroonResult"><em>MacaroonResult</em></a>) – The macaroon.</p></li>
+<li><p><strong>filename</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The file to write. <code class="docutils literal notranslate"><span class="pre">.conf</span></code> is added if it doesn’t
+end with it, and <code class="docutils literal notranslate"><span class="pre">~</span></code> is expanded.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The path of the file.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the file is a directory, or its directory
+    doesn’t exist.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><em>Path</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.check_tokenfile_target">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">check_tokenfile_target</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.check_tokenfile_target" title="Link to this definition"></a></dt>
+<dd><p>Check that a macaroon can be saved in a file, before obtaining it.</p>
+<p>An existing file is not a problem: it is overwritten.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>filename</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The file to write. <code class="docutils literal notranslate"><span class="pre">.conf</span></code> is added if it doesn’t
+end with it, and <code class="docutils literal notranslate"><span class="pre">~</span></code> is expanded.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The path of the file, ending with <code class="docutils literal notranslate"><span class="pre">.conf</span></code>.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the file is a directory, or its directory
+    doesn’t exist.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><em>Path</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.default_log_path">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">default_log_path</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.default_log_path" title="Link to this definition"></a></dt>
+<dd><p>The file <a class="reference internal" href="#ada.services.macaroon.log_macaroon" title="ada.services.macaroon.log_macaroon"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_macaroon()</span></code></a> writes to by default: <code class="docutils literal notranslate"><span class="pre">~/.ada/macaroons.log</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><em>Path</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.services.macaroon.log_macaroon">
+<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">log_macaroon</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">logfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.log_macaroon" title="Link to this definition"></a></dt>
+<dd><p>Record the properties of a new macaroon in a log file.</p>
+<p>Without the macaroon itself or its signature, so the log can’t be
+used to steal it. The <code class="docutils literal notranslate"><span class="pre">iid</span></code> property identifies the macaroon, e.g.
+for a dCache administrator who revokes it. Each line is a JSON
+object. The file gets permissions 600.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>result</strong> (<a class="reference internal" href="ada.html#ada.models.MacaroonResult" title="ada.models.MacaroonResult"><em>MacaroonResult</em></a>) – The macaroon.</p></li>
+<li><p><strong>logfile</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The log file; defaults to <a class="reference internal" href="#ada.services.macaroon.default_log_path" title="ada.services.macaroon.default_log_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">default_log_path()</span></code></a>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The path of the log file.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><em>Path</em></a></p>
+</dd>
+</dl>
 </dd></dl>
 
 </section>

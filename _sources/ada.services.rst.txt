@@ -28,6 +28,14 @@ ada.services.labels module
    :show-inheritance:
    :undoc-members:
 
+ada.services.macaroon module
+----------------------------
+
+.. automodule:: ada.services.macaroon
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 ada.services.namespace module
 -----------------------------
 
