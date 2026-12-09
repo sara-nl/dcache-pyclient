@@ -847,7 +847,7 @@ def decode_macaroon_raw(token: str) -> str:
 
 
 _MACAROON_CAVEAT_PATTERN = re.compile(
-    r"\b(before|activity|path|id|ip|home|root):(.*)"
+    r"\b(before|activity|path|iid|id|ip|home|root|max-upload):(.*)"
 )
 
 # The location and identifier are macaroon header fields, not caveats:

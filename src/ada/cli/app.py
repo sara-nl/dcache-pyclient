@@ -2,6 +2,7 @@
 ADA Command Line Interface application
 """
 import argparse
+import textwrap
 
 from ada.exceptions import AdaValidationError
 from ada.utils import get_version
@@ -19,6 +20,7 @@ from ada.cli.commands import (
     upload,
     download,
     viewtoken,
+    getmacaroon,
     setxattr,
     rmxattr,
     lsxattr,
@@ -380,6 +382,73 @@ def parse_args() -> argparse.ArgumentParser:
         help="Show only minimal information: skip the token source, "
              "and the macaroon IP caveat check.",
         action="store_true")
+
+    # getmacaroon
+    parser_getmacaroon = subparsers.add_parser(
+        'getmacaroon',
+        help="Obtain a macaroon: a token to share data or delegate access.",
+        description="\n\n".join(textwrap.fill(paragraph, 79) for paragraph in (
+            "Obtain a macaroon from dCache: a bearer token that authorizes "
+            "anyone who has it, within its restrictions (caveats). Send it "
+            "only through private channels (not email), and restrict it as "
+            "much as possible with --permissions, --duration and --ip.",
+            "You can't use a macaroon to obtain a new one: authenticate with "
+            "an OIDC token, --netrc/--netrcfile or --proxy/--proxyfile.",
+            "The properties of the macaroon (not the macaroon itself) are "
+            "logged in ~/.ada/macaroons.log.",
+            "For examples of how to use a macaroon (curl, rclone, browser), "
+            "see the dCache User Guide, chapter 'Understanding macaroons': "
+            "https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml",
+        )),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser_getmacaroon.set_defaults(func=getmacaroon)
+    parser_getmacaroon.add_argument(
+        "path",
+        help="dCache path to restrict the macaroon to. Can start with a "
+             "WebDAV door, e.g. https://webdav.example.org:2880/pnfs/..., "
+             "to use that door.")
+    parser_getmacaroon.add_argument(
+        "--permissions",
+        default="DOWNLOAD,LIST",
+        help="Comma-separated activities to allow (default: DOWNLOAD,LIST): "
+             "DOWNLOAD, UPLOAD, DELETE, MANAGE (rename/move), LIST, "
+             "READ_METADATA, UPDATE_METADATA (e.g. change QoS), STAGE, or ALL.")
+    parser_getmacaroon.add_argument(
+        "--duration",
+        default="12h",
+        help="Validity of the macaroon (default: 12h): a number with a unit "
+             "s, m (minutes), h, d or w, e.g. 30m, 7d or 1d12h; or an ISO "
+             "8601 duration, e.g. PT12H. dCache may refuse a validity that "
+             "is longer than it allows.")
+    parser_getmacaroon.add_argument(
+        "--ip",
+        help="Comma-separated IP addresses and/or subnets that may use the "
+             "macaroon, e.g. 192.0.2.0/24,2001:db8::/32. A system may have "
+             "both an IPv4 and an IPv6 address; add both. 'auto' uses the "
+             "public address(es) of this system, and can be combined with "
+             "others, e.g. auto,192.0.2.0/24. Strongly recommended, to "
+             "protect the macaroon against abuse. Default: macaroon_ip in "
+             "ada.conf, or $ada_macaroon_ip, if set.")
+    parser_getmacaroon.add_argument(
+        "--chroot",
+        action="store_true",
+        help="Make the path the root directory of the macaroon, hiding the "
+             "directories above it.")
+    parser_getmacaroon.add_argument(
+        "--max-file-size",
+        help="Maximum size of an uploaded file: bytes, or a number with a "
+             "unit, e.g. 500M or 10G (powers of 1000), or 10Gi (powers of 1024).")
+    parser_getmacaroon.add_argument(
+        "--output",
+        nargs="+",
+        metavar=("FORMAT", "NAME"),
+        help="'macaroon' (default): print the macaroon. 'link': print a link "
+             "to open in a browser. 'tokenfile NAME': save the macaroon in "
+             "NAME.conf (.conf is added if NAME doesn't end with it), in "
+             "rclone config format, with remote NAME; usable with "
+             "--tokenfile and with rclone. Warning: an existing file "
+             "with that name is always overwritten, without asking.")
 
     # setxattr
     parser_setxattr = subparsers.add_parser(
