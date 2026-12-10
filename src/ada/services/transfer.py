@@ -63,7 +63,7 @@ class TransferService:
     def _get_checksums(self) -> ChecksumService:
         """Lazy-load checksum service to avoid circular imports."""
         if self._checksums is None:
-            self._checksums = ChecksumService(self._api, namespace=self._get_namespace())
+            self._checksums = ChecksumService(self._api)
         return self._checksums
 
     # ---- Upload ----

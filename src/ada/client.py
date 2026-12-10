@@ -182,7 +182,7 @@ class AdaClient:
         self.labels = LabelService(self._api, namespace=self.namespace)
         self.xattr = XattrService(self._api, namespace=self.namespace)
         self.staging = StagingService(self._api, namespace=self.namespace)
-        self.checksums = ChecksumService(self._api, namespace=self.namespace)
+        self.checksums = ChecksumService(self._api)
         self.system = SystemService(self._api)
         self.transfer = TransferService(
             self._api, namespace=self.namespace, checksums=self.checksums
