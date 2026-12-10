@@ -5,6 +5,7 @@ ADA errors at once, or only specific ones::
 
     AdaError
     ├── AdaConfigError
+    │   └── AdaAPIAddressError
     ├── AdaSecurityError
     ├── AdaAuthError
     │   ├── AdaTokenExpiredError
@@ -44,6 +45,34 @@ class AdaError(Exception):
 
 class AdaConfigError(AdaError):
     """The configuration is invalid, e.g. an API URL without ``https://``."""
+
+
+class AdaAPIAddressError(AdaConfigError):
+    """The API address doesn't seem to point to a dCache REST API, e.g.
+    because the port is missing, so it points to a WebDAV door or a web
+    server instead.
+
+    Attributes:
+        api: The API address that was used.
+        status_code: The HTTP status code the server answered with.
+        server: The server's ``Server`` header; empty if it sent none.
+        suggested_api: The REST API address that the dCache instance
+            itself publishes, if it could be found; empty otherwise.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        api: str = "",
+        status_code: int = 0,
+        server: str = "",
+        suggested_api: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.api = api
+        self.status_code = status_code
+        self.server = server
+        self.suggested_api = suggested_api
 
 
 class AdaSecurityError(AdaError):
