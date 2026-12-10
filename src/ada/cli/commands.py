@@ -3,11 +3,11 @@ ADA CLI commands
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 from typing import Optional
 
+from ada.auth import bearer_token_from_env
 from ada.client import AdaClient
 from ada.exceptions import AdaAPIError, AdaNotFoundError, AdaValidationError
 from ada.services.macaroon import (
@@ -458,12 +458,7 @@ def __get_client__(parsed_args):
 
     token = None
     if parsed_args.token:
-        token = os.environ.get("BEARER_TOKEN")
-        if not token:
-            raise AdaValidationError(
-                "--token was specified, but the $BEARER_TOKEN environment "
-                "variable is not set."
-            )
+        token = bearer_token_from_env(required=True)
 
     netrc = parsed_args.netrcfile
     if parsed_args.netrc:

@@ -570,6 +570,42 @@ No authentication method specified. Use one of:
 See https://sara-nl.github.io/dcache-pyclient/configuration.html"""
 
 
+def bearer_token_from_env(required: bool = False) -> Optional[str]:
+    """Read the token from ``$BEARER_TOKEN``.
+
+    A variable that is set but empty is refused instead of ignored: it
+    usually means that the command that should have set it failed, e.g.
+    ``export BEARER_TOKEN=$(ada-cli getmacaroon ...)``. Falling back to
+    another authentication method could then silently use a token with
+    other permissions.
+
+    Args:
+        required: Whether a missing variable is an error (``--token``).
+
+    Returns:
+        The token, or None if the variable is not set and not required.
+
+    Raises:
+        AdaAuthError: If the variable is set but empty (or only
+            whitespace), or not set while required.
+    """
+    token = os.environ.get("BEARER_TOKEN")
+    if token is None:
+        if required:
+            raise AdaAuthError(
+                "--token was specified, but the $BEARER_TOKEN environment "
+                "variable is not set."
+            )
+        return None
+    if not token.strip():
+        raise AdaAuthError(
+            "$BEARER_TOKEN is set, but empty. Did the command that should "
+            "have set it fail? Set it to a token, or unset it (unset "
+            "BEARER_TOKEN) to use another authentication method."
+        )
+    return token
+
+
 def resolve_auth(
     token: Optional[str] = None,
     tokenfile: Optional[str] = None,
@@ -602,7 +638,8 @@ def resolve_auth(
         The authentication method.
 
     Raises:
-        AdaAuthError: If no authentication method is found.
+        AdaAuthError: If no authentication method is found, or
+            ``$BEARER_TOKEN`` is set but empty.
     """
     igtf = config.igtf if config else True
     hostname = _extract_hostname(config.api) if config and config.api else ""
@@ -623,7 +660,7 @@ def resolve_auth(
         )
 
     # 2. Environment variables
-    if bearer := os.environ.get("BEARER_TOKEN"):
+    if bearer := bearer_token_from_env():
         return TokenAuth(bearer, source="$BEARER_TOKEN")
     if tf := os.environ.get("ada_tokenfile"):
         return TokenFileAuth(tf)
