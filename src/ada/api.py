@@ -8,7 +8,10 @@ requests, and streaming Server-Sent Events. Library users normally use
 
 from __future__ import annotations
 
+import html
+import json
 import logging
+import re
 from typing import Any, Iterator, Optional
 
 import httpx
@@ -35,9 +38,13 @@ def authentication_error(
 ) -> AdaAuthenticationError:
     """Build the error for a 401 response, with dCache's reason if it gave one.
 
-    dCache puts the reason in the HTTP status line (the body is empty),
-    so it is only available over HTTP/1.1. When the reason is generic,
-    a hint for the authentication method is given instead.
+    dCache usually puts the reason in the HTTP status line (the body is
+    empty), so it is only available over HTTP/1.1. Sometimes the status
+    line is generic and the reason is in the body: JSON with a
+    ``message``, or the title of an HTML page, e.g. "Error 401 macaroon
+    has been revoked". When there is no
+    specific reason, a hint for the authentication method is given
+    instead.
 
     Shared between DcacheAPI (REST) and the WebDAV client.
 
@@ -50,13 +57,48 @@ def authentication_error(
     """
     reason = response.reason_phrase.strip()
     if reason.lower() in _GENERIC_401_REASONS:
+        reason = _reason_from_body(response) or reason
+    if reason.lower() in _GENERIC_401_REASONS:
         message = (
             f"dCache rejected the credentials ({auth.describe()}). "
             f"{auth.rejection_hint()}"
         )
     else:
         message = f"dCache rejected the credentials ({auth.describe()}): {reason}"
+        if "revoked" in reason.lower():
+            message += (
+                ". It can't be used anymore. Ask whoever gave it to you for a new one."
+            )
     return AdaAuthenticationError(message, reason=reason)
+
+
+def _reason_from_body(response: httpx.Response) -> str:
+    """Get the reason for an error from the body.
+
+    The REST API answers with JSON, e.g. ``{"message": "macaroon has
+    been revoked", ...}``; other doors with an HTML page with a title
+    like "Error 401 macaroon has been revoked". Returns an empty string
+    if there is no such message or title.
+    """
+    try:
+        text = response.text
+    except httpx.ResponseNotRead:
+        try:
+            response.read()
+            text = response.text
+        except httpx.HTTPError:
+            return ""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if isinstance(data, dict) and isinstance(data.get("message"), str):
+        return " ".join(data["message"].split())[:300]
+    match = re.search(r"<title>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
+    if not match:
+        return ""
+    title = html.unescape(" ".join(match.group(1).split()))
+    return re.sub(r"^Error \d{3}\s*", "", title)[:300]
 
 
 def build_ssl_kwargs(auth: AuthProvider, verify: bool) -> dict[str, Any]:
@@ -150,6 +192,7 @@ class DcacheAPI:
         endpoint: str,
         params: Optional[dict[str, str]] = None,
         accept: str = "application/json",
+        timeout: Optional[float] = None,
     ) -> Any:
         """Send a GET request.
 
@@ -158,6 +201,10 @@ class DcacheAPI:
                 ``"namespace/%2Fpnfs%2Fdata"``.
             params: Query parameters.
             accept: Value of the Accept header.
+            timeout: Seconds to wait for the answer, instead of the
+                client's default timeouts. Connecting gets half of it
+                per address, so that a host with an IPv4 and an IPv6
+                address that both don't answer also takes no longer.
 
         Returns:
             The parsed JSON response, the response text if it isn't
@@ -173,9 +220,13 @@ class DcacheAPI:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         if self.debug:
             logger.debug("GET %s params=%s", url, params)
+        extra = {} if timeout is None else {
+            # httpx tries each address of the host with the full connect timeout.
+            "timeout": httpx.Timeout(timeout, connect=timeout / 2),
+        }
         response = self._client.get(
             url, headers=self._headers(accept=accept), params=params,
-            auth=self._httpx_auth(),
+            auth=self._httpx_auth(), **extra,
         )
         return self._handle_response(response)
 

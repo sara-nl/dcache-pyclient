@@ -1,4 +1,4 @@
-"""Macaroon service: obtain macaroons from a dCache WebDAV door.
+"""Macaroon service: obtain and revoke macaroons at a dCache WebDAV door.
 
 A macaroon is a bearer token that dCache issues on request, with
 restrictions (caveats) chosen by the requester: a path, the allowed
@@ -9,11 +9,15 @@ needs.
 
 dCache issues macaroons through a WebDAV door, not through the REST
 API: a ``POST`` with ``Content-Type: application/macaroon-request``.
-See the dCache User Guide, chapter "Understanding macaroons".
+A macaroon is revoked the same way, with ``Content-Type:
+application/macaroon-revocation``. See the dCache User Guide, chapter
+"Understanding macaroons".
 
 This module also has helpers for the CLI: :func:`macaroon_warnings`,
-:func:`write_tokenfile` and :func:`log_macaroon`. The library itself
-never prints warnings or writes files.
+:func:`write_tokenfile`, :func:`log_macaroon`,
+:func:`read_macaroon_text`, :func:`rename_revoked_tokenfile` and
+:func:`log_revocation`. The library itself never prints warnings or
+writes files.
 """
 from __future__ import annotations
 
@@ -27,7 +31,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 
@@ -46,13 +50,14 @@ from ada.auth import (
 )
 from ada.exceptions import (
     AdaAPIError,
+    AdaAuthenticationError,
     AdaAuthError,
     AdaForbiddenError,
     AdaNotFoundError,
     AdaPathError,
     AdaValidationError,
 )
-from ada.models import MacaroonResult
+from ada.models import MacaroonResult, MacaroonRevocation
 from ada.utils import encode_path, normalize_path
 from ada.webdav import discover_webdav_door
 
@@ -81,6 +86,7 @@ DEFAULT_DURATION = "12h"
 ONE_WEEK = 7 * 24 * 3600
 
 _MACAROON_CONTENT_TYPE = "application/macaroon-request"
+_REVOCATION_CONTENT_TYPE = "application/macaroon-revocation"
 
 _FRIENDLY_UNITS = {
     "s": 1,
@@ -478,9 +484,94 @@ class MacaroonService:
                 ) from None
         return True
 
-    def _post(self, url: str, body: dict, auth: AuthProvider) -> httpx.Response:
+    def revoke_macaroon(
+        self, macaroon: Optional[str] = None, door: Optional[str] = None
+    ) -> MacaroonRevocation:
+        """Revoke a macaroon.
+
+        See :meth:`ada.client.AdaClient.revoke_macaroon`.
+        """
+        auth = self._api.auth
+        if macaroon is None:
+            if not (isinstance(auth, TokenAuth) and is_macaroon(auth.token)):
+                raise AdaValidationError(
+                    f"You are authenticating with {auth.describe()}, not with a "
+                    "macaroon. Give the macaroon to revoke."
+                )
+            macaroon = auth.token
+        macaroon = macaroon.strip()
+
+        # Validate before contacting dCache.
+        properties, expires = check_revocable(macaroon)
+        iid = properties["iid"]
+        if expires and expires <= datetime.now(timezone.utc):
+            logger.debug("Macaroon %s has already expired; not revoking it", iid)
+            return MacaroonRevocation(
+                MacaroonRevocation.EXPIRED, iid, properties=properties, expires=expires,
+            )
+        if self._is_revoked(macaroon):
+            logger.debug("Macaroon %s was already revoked; not revoking it again", iid)
+            return MacaroonRevocation(
+                MacaroonRevocation.ALREADY_REVOKED, iid, properties=properties, expires=expires,
+            )
+        if door:
+            door, _ = _split_door_and_path(door)
+        else:
+            door = discover_webdav_door(self._api, auth)
+        door = door.rstrip("/")
+
+        self_auth = isinstance(auth, TokenAuth) and auth.token == macaroon
+        logger.debug(
+            "Revoking macaroon %s at %s (auth: %s)",
+            iid, door, "the macaroon itself" if self_auth else auth.describe(),
+        )
+        response = self._post(
+            f"{door}/", {"macaroon": macaroon}, auth, _REVOCATION_CONTENT_TYPE
+        )
+        logger.debug("Macaroon revocation: HTTP %s %s", response.status_code, response.reason_phrase)
+        already = _check_revocation_response(response, door, auth, iid, self_auth)
+        status = MacaroonRevocation.ALREADY_REVOKED if already else MacaroonRevocation.REVOKED
+        return MacaroonRevocation(status, iid, door=door, properties=properties, expires=expires)
+
+    def _is_revoked(self, macaroon: str) -> bool:
+        """Check whether dCache already refuses the macaroon as revoked.
+
+        dCache answers a revocation request the same way whether the
+        macaroon was revoked before or not, so ADA asks the REST API
+        about the user, with the macaroon itself. Any other answer, e.g.
+        a refusal because of the IP caveat, or a network error, counts
+        as not revoked.
+        """
+        macaroon_auth = TokenAuth(macaroon, source="the macaroon to revoke")
+        headers = dict(macaroon_auth.headers())
+        headers["Accept"] = "application/json"
+        client = self._http_client or httpx.Client(
+            timeout=30.0,
+            follow_redirects=False,
+            **build_ssl_kwargs(macaroon_auth, self._api.verify),
+        )
+        try:
+            response = client.get(f"{self._api.base_url.rstrip('/')}/user", headers=headers)
+        except httpx.HTTPError as exc:
+            logger.debug("Could not check whether the macaroon was revoked: %s", exc)
+            return False
+        finally:
+            if client is not self._http_client:
+                client.close()
+        logger.debug("Revocation check: HTTP %s %s", response.status_code, response.reason_phrase)
+        if response.status_code != 401:
+            return False
+        return "revoked" in authentication_error(response, macaroon_auth).reason.lower()
+
+    def _post(
+        self,
+        url: str,
+        body: dict,
+        auth: AuthProvider,
+        content_type: str = _MACAROON_CONTENT_TYPE,
+    ) -> httpx.Response:
         headers = dict(auth.headers())
-        headers["Content-Type"] = _MACAROON_CONTENT_TYPE
+        headers["Content-Type"] = content_type
         headers["Accept"] = "application/json"
         client = self._http_client or httpx.Client(
             timeout=30.0,
@@ -562,6 +653,106 @@ def _refuse_macaroon_auth(auth: AuthProvider) -> None:
             "with an OIDC token, or --tokenclient), a username and password "
             "(--netrc or --netrcfile), or an X.509 proxy (--proxy or --proxyfile)."
         )
+
+
+def check_revocable(macaroon: str) -> tuple[dict[str, str], Optional[datetime]]:
+    """Check that a token is a macaroon that dCache can revoke.
+
+    Args:
+        macaroon: The macaroon.
+
+    Returns:
+        The macaroon's properties (with an ``iid``), and when it expires
+        (None if it has no ``before`` caveat).
+
+    Raises:
+        AdaValidationError: If it is not a macaroon, or it has no Issue
+            ID (``iid`` caveat).
+    """
+    macaroon = macaroon.strip()
+    if not is_macaroon(macaroon):
+        if is_jwt(macaroon):
+            raise AdaValidationError(
+                "This is an OIDC token, not a macaroon. ADA can only revoke macaroons."
+            )
+        raise AdaValidationError("This is not a macaroon, so ADA can't revoke it.")
+    try:
+        properties = decode_macaroon(macaroon)
+        exp_unix = extract_macaroon_expiry(decode_macaroon_raw(macaroon))
+    except AdaAuthError as exc:
+        raise AdaValidationError(f"The macaroon can't be decoded: {exc}") from exc
+    if not properties.get("iid"):
+        raise AdaValidationError(
+            "The macaroon has no Issue ID (iid caveat), so dCache can't revoke "
+            "it. It was probably issued by an older dCache version. Ask your "
+            "dCache administrators for help."
+        )
+    expires = datetime.fromtimestamp(exp_unix, tz=timezone.utc) if exp_unix else None
+    return properties, expires
+
+
+def _check_revocation_response(
+    response: httpx.Response, door: str, auth: AuthProvider, iid: str, self_auth: bool
+) -> bool:
+    """Raise an error if dCache didn't revoke the macaroon.
+
+    Returns:
+        True if the macaroon had already been revoked.
+    """
+    status = response.status_code
+    if 200 <= status < 300:
+        return False
+    ask_admins = (
+        "If the macaroon must be revoked, ask your dCache administrators; give "
+        f"them its Issue ID ({iid})."
+    )
+    if status == 401:
+        error = authentication_error(response, auth)
+        if self_auth and "revoked" in error.reason.lower():
+            # dCache refuses the macaroon itself, because it was revoked before.
+            logger.debug("Macaroon %s was already revoked", iid)
+            return True
+        if self_auth and "ip caveat" in error.reason.lower():
+            raise AdaAuthenticationError(
+                f"{error} The macaroon can't be used from this system to revoke "
+                "itself. Authenticate in another way, as the user who obtained "
+                "it: --netrc, --proxy or an OIDC token.",
+                reason=error.reason,
+            )
+        raise error
+    message = _error_text(response)
+    if status == 403:
+        raise AdaForbiddenError(
+            f"dCache refused to revoke the macaroon: {message}. Only the user "
+            "who obtained a macaroon can revoke it: authenticate as that user, "
+            f"e.g. with the macaroon itself. {ask_admins}",
+            response_body=response.text,
+        )
+    if status in (405, 501):
+        text = (
+            f"The WebDAV door {door} does not support revoking macaroons "
+            f"(HTTP {status}): this needs a newer dCache version. {ask_admins}"
+        )
+    elif status == 429:
+        text = (
+            "You have revoked as many macaroons as this dCache instance allows "
+            f"per user (HTTP 429: {message}). A revoked macaroon no longer "
+            f"counts once it would have expired anyway. {ask_admins}"
+        )
+    elif status == 503:
+        text = (
+            "dCache doesn't accept new revocations right now (HTTP 503: "
+            f"{message}), probably because too many macaroons are revoked on "
+            f"this dCache instance. {ask_admins}"
+        )
+    elif status == 400 and "unknown secret" in message.lower():
+        text = (
+            f"dCache doesn't recognize the macaroon (HTTP 400: {message}). Was "
+            f"it issued by another dCache instance? ADA sent the request to {door}."
+        )
+    else:
+        text = f"dCache refused to revoke the macaroon (HTTP {status}): {message}"
+    raise AdaAPIError(text, status_code=status, response_body=response.text)
 
 
 def _split_door_and_path(target: str) -> tuple[Optional[str], str]:
@@ -821,6 +1012,17 @@ def default_log_path() -> Path:
     return Path.home() / ".ada" / "macaroons.log"
 
 
+def _append_log(entry: dict, logfile: Optional[str]) -> Path:
+    """Append a JSON line to the macaroon log, with permissions 600."""
+    path = Path(logfile).expanduser() if logfile else default_log_path()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        os.chmod(path, 0o600)
+        handle.write(json.dumps(entry) + "\n")
+    return path
+
+
 def log_macaroon(result: MacaroonResult, logfile: Optional[str] = None) -> Path:
     """Record the properties of a new macaroon in a log file.
 
@@ -836,8 +1038,6 @@ def log_macaroon(result: MacaroonResult, logfile: Optional[str] = None) -> Path:
     Returns:
         The path of the log file.
     """
-    path = Path(logfile).expanduser() if logfile else default_log_path()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     entry = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "door": result.door,
@@ -846,8 +1046,94 @@ def log_macaroon(result: MacaroonResult, logfile: Optional[str] = None) -> Path:
         "expires": result.expires.isoformat(timespec="seconds") if result.expires else None,
         "properties": result.properties,
     }
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        os.chmod(path, 0o600)
-        handle.write(json.dumps(entry) + "\n")
-    return path
+    return _append_log(entry, logfile)
+
+
+def read_macaroon_text(text: str) -> tuple[str, Optional[str]]:
+    """Find a macaroon in a tokenfile, a link or a bare macaroon.
+
+    Args:
+        text: The content of a tokenfile (rclone config format, with a
+            ``bearer_token`` line and optionally a ``url`` line), a link
+            with ``?authz=<macaroon>``, or the macaroon itself.
+
+    Returns:
+        The macaroon, and the WebDAV door from the ``url`` line or the
+        link (None if there is none).
+
+    Raises:
+        AdaValidationError: If there is no token in the text.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    door = None
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == "url" and value.strip():
+            door = value.strip().rstrip("/")
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == "bearer_token":
+            if not value.strip():
+                raise AdaValidationError("The bearer_token in the tokenfile is empty.")
+            return value.strip(), door
+    if not lines:
+        raise AdaValidationError("No macaroon found: the input is empty.")
+    first = lines[0]
+    if "://" in first:
+        parts = urlsplit(first)
+        tokens = parse_qs(parts.query).get("authz")
+        if not tokens:
+            raise AdaValidationError("The link has no macaroon (no '?authz=...').")
+        return tokens[0].strip(), f"{parts.scheme}://{parts.netloc}"
+    return first, door
+
+
+def revoked_tokenfile_name(path: Path) -> Path:
+    """The name for a tokenfile with a revoked macaroon.
+
+    ``<name>.revoked``, or ``<name>.revoked.1``, ``.revoked.2``, ... if
+    that already exists.
+    """
+    target = path.with_name(path.name + ".revoked")
+    number = 1
+    while target.exists():
+        target = path.with_name(f"{path.name}.revoked.{number}")
+        number += 1
+    return target
+
+
+def rename_revoked_tokenfile(path: Path) -> Path:
+    """Rename a tokenfile with a revoked macaroon, so it isn't used anymore.
+
+    It is renamed, not removed, because it may contain other useful
+    information, e.g. other rclone remotes.
+
+    Args:
+        path: The tokenfile.
+
+    Returns:
+        The new path, from :func:`revoked_tokenfile_name`.
+    """
+    target = revoked_tokenfile_name(path)
+    path.rename(target)
+    return target
+
+
+def log_revocation(revocation: MacaroonRevocation, logfile: Optional[str] = None) -> Path:
+    """Record a revocation in the log file of :func:`log_macaroon`.
+
+    Args:
+        revocation: The revocation.
+        logfile: The log file; defaults to :func:`default_log_path`.
+
+    Returns:
+        The path of the log file.
+    """
+    entry = {
+        "revoked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "iid": revocation.iid,
+        "door": revocation.door,
+        "expires": revocation.expires.isoformat(timespec="seconds") if revocation.expires else None,
+        "properties": revocation.properties,
+    }
+    return _append_log(entry, logfile)

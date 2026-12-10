@@ -277,3 +277,30 @@ class MacaroonResult:
     #: False if ``path`` didn't exist yet when the macaroon was issued
     #: (allowed only with ``UPLOAD`` or ``MANAGE``, which can create it).
     path_exists: bool = True
+
+
+@dataclass(frozen=True)
+class MacaroonRevocation:
+    """The outcome of :meth:`~ada.client.AdaClient.revoke_macaroon`."""
+
+    #: Revoked by this request.
+    REVOKED = "revoked"
+    #: dCache already refused the macaroon as revoked, so it was not
+    #: revoked again.
+    ALREADY_REVOKED = "already revoked"
+    #: The macaroon had already expired, so no request was sent.
+    EXPIRED = "expired"
+
+    #: ``REVOKED``, ``ALREADY_REVOKED`` or ``EXPIRED``.
+    status: str
+    #: The Issue ID of the macaroon (its ``iid`` caveat), which
+    #: identifies it, e.g. in ``~/.ada/macaroons.log``.
+    iid: str
+    #: URL of the WebDAV door the request was sent to; empty if no
+    #: request was sent.
+    door: str = ""
+    #: The macaroon's caveats, as decoded by ADA (without the signature).
+    properties: dict[str, str] = field(default_factory=dict)
+    #: When the macaroon expires (or expired); None if it has no
+    #: ``before`` caveat.
+    expires: Optional[datetime] = None
