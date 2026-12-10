@@ -5,13 +5,14 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from ada.auth import TokenAuth, TokenFileAuth
+from ada.auth import NetrcAuth, TokenAuth, TokenFileAuth
 from ada.exceptions import AdaAPIError, AdaTransferError
 from ada.webdav import (
     WebdavClient,
     _door_from_config_js,
     _door_from_doors_api,
     _door_from_tokenfile,
+    _origin,
     discover_webdav_door,
 )
 
@@ -169,8 +170,8 @@ class TestDiscoverWebdavDoor:
 # ---- WebdavClient ----
 
 
-def _client_with_transport(handler, **kwargs) -> WebdavClient:
-    client = WebdavClient(door="https://door.example.org", auth=TokenAuth("tok"), **kwargs)
+def _client_with_transport(handler, auth=None, door="https://door.example.org", **kwargs) -> WebdavClient:
+    client = WebdavClient(door=door, auth=auth or TokenAuth("tok"), **kwargs)
     client._client = httpx.Client(
         transport=httpx.MockTransport(handler), follow_redirects=False
     )
@@ -316,3 +317,95 @@ class TestWebdavClientDownload:
         client = _client_with_transport(handler)
         with pytest.raises(AdaTransferError, match="insecure redirect"):
             client.download("/pnfs/data/file.txt", str(local))
+
+
+# ---- Credentials only to the door ----
+
+
+def _token_auth(tmp_path):
+    return TokenAuth("secret-token")
+
+
+def _netrc_auth(tmp_path):
+    netrc = tmp_path / "netrc"
+    netrc.write_text("machine api.example.org login alice password secret-password\n")
+    netrc.chmod(0o600)
+    return NetrcAuth(str(netrc), hostname="api.example.org")
+
+
+def _transfer(client, method, tmp_path, extra_headers=None):
+    if method == "upload":
+        local = tmp_path / "file.txt"
+        local.write_bytes(b"data")
+        client.upload(str(local), "/pnfs/data/file.txt", extra_headers=extra_headers)
+    else:
+        client.download("/pnfs/data/file.txt", str(tmp_path / "out.txt"))
+
+
+def _done(request):
+    return httpx.Response(201 if request.method == "PUT" else 200, content=b"data")
+
+
+@pytest.mark.parametrize("method", ["upload", "download"])
+@pytest.mark.parametrize("make_auth", [_token_auth, _netrc_auth], ids=["token", "netrc"])
+class TestCredentialsOnlyToDoor:
+    @pytest.mark.parametrize("target", [
+        "https://pool.example.org:23512/file.txt?dcache-http-uuid=abc",
+        "https://door.example.org:23512/file.txt",  # same host, other port
+        "https://pool.example.org/file.txt",
+    ])
+    def test_not_sent_to_redirect_target(self, method, make_auth, tmp_path, target):
+        seen = []
+
+        def handler(request):
+            seen.append((str(request.url), request.headers.get("Authorization")))
+            if request.url.host == "door.example.org" and request.url.port is None:
+                return httpx.Response(307, headers={"Location": target})
+            return _done(request)
+
+        _transfer(_client_with_transport(handler, auth=make_auth(tmp_path)), method, tmp_path)
+        assert [url for url, _ in seen] == ["https://door.example.org/pnfs/data/file.txt", target]
+        assert seen[0][1] is not None
+        assert seen[1][1] is None
+
+    def test_sent_again_when_redirected_back_to_door(self, method, make_auth, tmp_path):
+        seen = []
+
+        def handler(request):
+            seen.append((request.url.path, request.headers.get("Authorization")))
+            if request.url.host == "pool.example.org":
+                return httpx.Response(307, headers={"Location": "https://door.example.org/again"})
+            if request.url.path == "/pnfs/data/file.txt":
+                return httpx.Response(307, headers={"Location": "https://pool.example.org/file.txt"})
+            return _done(request)
+
+        _transfer(_client_with_transport(handler, auth=make_auth(tmp_path)), method, tmp_path)
+        assert [path for path, _ in seen] == ["/pnfs/data/file.txt", "/file.txt", "/again"]
+        assert [auth is not None for _, auth in seen] == [True, False, True]
+
+
+def test_extra_headers_still_sent_to_redirect_target(tmp_path):
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers)
+        if request.url.host == "door.example.org":
+            return httpx.Response(307, headers={"Location": "https://pool.example.org/file.txt"})
+        return _done(request)
+
+    client = _client_with_transport(handler)
+    _transfer(client, "upload", tmp_path, extra_headers={"Content-MD5": "abc"})
+    assert seen[1]["Content-MD5"] == "abc"
+    assert "Authorization" not in seen[1]
+
+
+@pytest.mark.parametrize("door, target, same", [
+    ("https://door.example.org", "https://door.example.org:443/x", True),
+    ("https://door.example.org:443", "https://DOOR.example.org/x", True),
+    ("https://door.example.org:2880", "https://door.example.org:2880/x?y=1", True),
+    ("https://door.example.org", "https://door.example.org:2880/x", False),
+    ("https://door.example.org", "https://pool.example.org/x", False),
+    ("https://door.example.org", "http://door.example.org/x", False),
+])
+def test_origin(door, target, same):
+    assert (_origin(door) == _origin(target)) is same
