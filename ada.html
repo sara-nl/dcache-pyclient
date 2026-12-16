@@ -4056,7 +4056,10 @@ the remote path (e.g. <code class="docutils literal notranslate"><span class="pr
 dCache WebDAV door redirecting to a plain http pool would otherwise
 silently downgrade the connection. Pass <code class="docutils literal notranslate"><span class="pre">allow_insecure_redirects</span></code>
 to override this (matching the Bash version’s behavior). At most 5
-redirects are followed. Connecting times out after 30 seconds;
+redirects are followed. A token or password is sent only to the
+door, not to the target of a redirect: a door may redirect a
+transfer to a pool, with a URL that authorizes the transfer by
+itself. Connecting times out after 30 seconds;
 reading has no timeout, since a transfer can take long.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
