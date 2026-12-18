@@ -8,13 +8,18 @@ requests, and streaming Server-Sent Events. Library users normally use
 
 from __future__ import annotations
 
+import json
 import logging
-from typing import Any, Iterator, Optional
+import re
+import ssl
+from typing import Any, Callable, Iterator, Optional
+from urllib.parse import urlsplit
 
 import httpx
 
 from ada.auth import AuthProvider
 from ada.exceptions import (
+    AdaAPIAddressError,
     AdaAPIError,
     AdaAuthenticationError,
     AdaForbiddenError,
@@ -85,6 +90,62 @@ def build_ssl_kwargs(auth: AuthProvider, verify: bool) -> dict[str, Any]:
     return kwargs
 
 
+# The path of dCache's REST API; see DcacheAPI._api_path_error.
+_API_PATH = re.compile(r"/api/v[12]$")
+
+# Reasons OpenSSL gives when the server doesn't answer with TLS, e.g.
+# because it's a GridFTP door (which sends "220 ..." first), an xrootd
+# door (which closes the connection), or a plain HTTP server. Which one
+# depends on the OpenSSL version. Other TLS errors, e.g. an untrusted
+# certificate, come from a real TLS server and are left alone.
+_NOT_TLS_REASONS = {
+    "WRONG_VERSION_NUMBER",
+    "RECORD_LAYER_FAILURE",
+    "UNEXPECTED_EOF_WHILE_READING",
+}
+
+
+def _not_tls_error(exc: BaseException) -> Optional[ssl.SSLError]:
+    """Return the TLS error behind ``exc`` if the server didn't speak TLS."""
+    seen = set()
+    error: Optional[BaseException] = exc
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, ssl.SSLCertVerificationError):
+            return None
+        if isinstance(error, ssl.SSLEOFError) or (
+            isinstance(error, ssl.SSLError) and error.reason in _NOT_TLS_REASONS
+        ):
+            return error
+        error = error.__cause__ or error.__context__
+    return None
+
+
+class _Client(httpx.Client):
+    """An ``httpx.Client`` that lets DcacheAPI explain connection errors.
+
+    Every request, including streams and redirects, goes through
+    :meth:`send`, so this is the one place to catch them.
+    """
+
+    def __init__(
+        self,
+        on_connect_error: Callable[[httpx.ConnectError], Optional[Exception]],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self._on_connect_error = on_connect_error
+
+    def send(self, request: httpx.Request, **kwargs: Any) -> httpx.Response:
+        try:
+            return super().send(request, **kwargs)
+        except httpx.ConnectError as exc:
+            error = self._on_connect_error(exc)
+            if error is None:
+                raise
+            raise error from exc
+
+
 class DcacheAPI:
     """Low-level HTTP client for the dCache REST API.
 
@@ -125,7 +186,7 @@ class DcacheAPI:
             logger.warning("WARNING: You have disabled SSL verification, connection may be insecure!")
         client_kwargs.update(build_ssl_kwargs(auth, verify))
 
-        self._client = httpx.Client(**client_kwargs)
+        self._client = _Client(self._connect_error, **client_kwargs)
 
     def _headers(
         self,
@@ -435,6 +496,198 @@ class DcacheAPI:
             return url.path[len(prefix):]
         return None
 
+    def _connect_error(self, exc: httpx.ConnectError) -> Optional[AdaAPIAddressError]:
+        """Explain a connection to the API address that didn't speak TLS.
+
+        Returns:
+            The error to raise instead, or None to raise ``exc`` itself,
+            e.g. for a host that doesn't exist or an untrusted certificate.
+        """
+        try:
+            url = exc.request.url
+        except RuntimeError:  # no request attached
+            return None
+        tls_error = _not_tls_error(exc)
+        if tls_error is None or not self._is_api_url(url):
+            return None
+        logger.debug("TLS handshake with %s failed: %s", url, tls_error)
+        parts = urlsplit(self.base_url)
+        server = f"{parts.scheme}://{parts.netloc}"
+        return AdaAPIAddressError(
+            f"The server at {server} doesn't speak HTTPS: are you sure it's "
+            "a dCache API? Check --api, $ada_api or api= in ada.conf.",
+            api=self.base_url,
+        )
+
+    def _is_api_url(self, url: httpx.URL) -> bool:
+        """Whether a URL is under the API address.
+
+        Compares the parsed parts, not the text: httpx drops a default
+        port, so ``https://host:443/api/v1`` gives requests to
+        ``https://host/api/v1/...``.
+        """
+        base = httpx.URL(self.base_url)
+        return (
+            (url.scheme, url.host, url.port) == (base.scheme, base.host, base.port)
+            and url.path.startswith(base.path.rstrip("/") + "/")
+        )
+
+    @staticmethod
+    def _first_url(response: httpx.Response) -> httpx.URL:
+        """The URL that was requested, before any redirects."""
+        first = response.history[0] if response.history else response
+        return first.request.url
+
+    def _is_api_response(self, response: httpx.Response) -> bool:
+        """Whether an error response seems to come from the dCache REST API.
+
+        The REST API answers errors with a JSON object, e.g.
+        ``{"detail": "No such file or directory ...", "title": "Not
+        Found", "status": "404"}``. A WebDAV door answers with plain
+        text (``Path not found: ...``), a web server with HTML. Only
+        requests to the API address are checked, and an empty body
+        counts as the API's, so as not to blame the address without
+        evidence.
+        """
+        if not self._is_api_url(self._first_url(response)):
+            return True
+        text = response.text
+        if not text.strip():
+            return True
+        try:
+            return isinstance(json.loads(text), dict)
+        except ValueError:
+            return False
+
+    def _api_address_error(self, response: httpx.Response) -> AdaAPIAddressError:
+        """Build the error for a response that didn't come from the REST API.
+
+        If the server is another dCache service, e.g. a WebDAV door,
+        the instance may publish its REST API address (see
+        :meth:`_api_from_well_known`), which is then suggested. An S3
+        service, such as dCache's S3 door, sends no ``Server`` header,
+        but can be recognized by its ``x-amz-request-id`` header; it
+        doesn't publish the REST API address.
+        """
+        server = response.headers.get("server", "")
+        answer = f"{response.status_code} {response.reason_phrase}".strip()
+        suggested = ""
+        if server.lower().startswith("dcache"):
+            what = "another dCache service, such as a WebDAV door"
+            suggested = self._api_from_well_known(response.url)
+        elif "x-amz-request-id" in response.headers:
+            what = "an S3 service, such as dCache's S3 door"
+        elif server:
+            what = f"a server that isn't dCache ({server})"
+        else:
+            what = "an unknown server"
+        message = (
+            f"The API address {self.base_url} doesn't seem to point to a "
+            f"dCache REST API: it looks like {what}, which answered {answer}."
+        )
+        if suggested:
+            message += (
+                f" This dCache instance says its REST API is at {suggested}. "
+                f"Try --api {suggested}, or set api={suggested} in ada.conf."
+            )
+        else:
+            message += (
+                " Check --api, $ada_api or api= in ada.conf. The address "
+                "usually includes a port, e.g. "
+                "https://dcache.example.org:3880/api/v1."
+            )
+        return AdaAPIAddressError(
+            message,
+            api=self.base_url,
+            status_code=response.status_code,
+            server=server,
+            suggested_api=suggested,
+        )
+
+    def _api_path_error(self, response: httpx.Response) -> AdaAPIAddressError:
+        """Build the error for a 403 or 404 when the API address has a wrong path.
+
+        dCache's REST API is at ``/api/v1`` (or ``/api/v2``). With another
+        path, e.g. ``/api/v``, the frontend answers every request with a
+        404 in JSON, just like the REST API does for a missing file, so
+        the response itself doesn't show that the address is wrong.
+        The frontend publishes the REST API address in the same way as
+        a WebDAV door (see :meth:`_api_from_well_known`).
+        """
+        server = response.headers.get("server", "")
+        answer = f"{response.status_code} {response.reason_phrase}".strip()
+        is_dcache = server.lower().startswith("dcache")
+        suggested = self._api_from_well_known(response.url) if is_dcache else ""
+        message = (
+            f"The API address {self.base_url} doesn't end with /api/v1 or "
+            f"/api/v2, and {'dCache' if is_dcache else 'the server'} answered "
+            f"{answer}."
+        )
+        if suggested:
+            message += (
+                f" This dCache instance says its REST API is at {suggested}. "
+                f"Try --api {suggested}, or set api={suggested} in ada.conf."
+            )
+        else:
+            message += (
+                " Check --api, $ada_api or api= in ada.conf. The address "
+                "usually ends with /api/v1, e.g. "
+                "https://dcache.example.org:3880/api/v1."
+            )
+        return AdaAPIAddressError(
+            message,
+            api=self.base_url,
+            status_code=response.status_code,
+            server=server,
+            suggested_api=suggested,
+        )
+
+    def _api_from_well_known(self, url: httpx.URL) -> str:
+        """Ask a dCache service where the instance's REST API is.
+
+        Sites in WLCG publish their tape REST API on their WebDAV doors
+        in ``/.well-known/wlcg-tape-rest-api``, e.g. ``{"endpoints":
+        [{"uri": "https://dcache.example.org:3880/api/v1/tape", ...}]}``;
+        without ``/tape``, that's the REST API. Other doors (e.g. S3)
+        and most other sites don't publish it; then the user gets the
+        general hint. The request is sent without credentials.
+
+        Returns:
+            The REST API address, or an empty string if it can't be
+            found, is the address already used, or is dCache's example
+            (``example.org``).
+        """
+        well_known = f"{url.scheme}://{url.netloc.decode()}/.well-known/wlcg-tape-rest-api"
+        try:
+            response = self._client.get(well_known, timeout=10.0)
+            logger.debug("Asked %s for the REST API address: %d %s",
+                         well_known, response.status_code, response.reason_phrase)
+            data = response.json() if response.status_code == 200 else None
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.debug("Could not read %s: %s", well_known, exc)
+            return ""
+        endpoints = data.get("endpoints") if isinstance(data, dict) else None
+        if not endpoints:
+            logger.debug("%s lists no endpoints", well_known)
+        for endpoint in endpoints if isinstance(endpoints, list) else []:
+            uri = endpoint.get("uri") if isinstance(endpoint, dict) else None
+            if not isinstance(uri, str) or not uri.rstrip("/").endswith("/tape"):
+                logger.debug("Skipping endpoint %r: not a tape REST API", uri)
+                continue
+            api = uri.rstrip("/")[: -len("/tape")]
+            host = httpx.URL(api).host
+            if host == "example.org" or host.endswith(".example.org"):
+                logger.debug("Skipping endpoint %s: dCache's example, not "
+                             "configured by the admin", uri)
+                continue
+            if httpx.URL(api) == httpx.URL(self.base_url):
+                logger.debug("Skipping endpoint %s: that's the API address "
+                             "already used", uri)
+                continue
+            logger.debug("Found REST API address %s in %s", api, well_known)
+            return api
+        return ""
+
     def _handle_response(self, response: httpx.Response) -> Any:
         """Map HTTP status codes to exceptions and parse JSON responses."""
         if self.debug:
@@ -445,6 +698,11 @@ class DcacheAPI:
 
         if status == 401:
             raise authentication_error(response, self.auth)
+        if status in (403, 404) and not self._is_api_response(response):
+            raise self._api_address_error(response)
+        if status in (403, 404) and not _API_PATH.search(self.base_url) \
+                and self._is_api_url(self._first_url(response)):
+            raise self._api_path_error(response)
         if status == 404:
             path = self._namespace_path(response.url)
             raise AdaNotFoundError(
