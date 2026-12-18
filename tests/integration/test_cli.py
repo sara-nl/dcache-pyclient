@@ -24,7 +24,8 @@ class TestClassSystem:
         """View token"""
         try:
             out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"viewtoken"], text=True)
-            assert "valid" in out
+            assert "Status: not expired" in out
+            assert "accepts the token" in out
             assert target_env["user"] in out
             assert target_env["homedir"] in out
         except:

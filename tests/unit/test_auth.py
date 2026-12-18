@@ -201,7 +201,7 @@ class TestDecodeMacaroonRealWorldFormat:
         token = self._make_real_style_macaroon(
             before=before, home="/x", activity="LIST", ip="203.0.113.5"
         )
-        assert TokenAuth(token).expiry_status().startswith("valid")
+        assert TokenAuth(token).expiry_status().startswith("not expired")
 
 
 class TestFormatDuration:
@@ -224,7 +224,7 @@ class TestDescribeExpiry:
 
     def test_valid_token(self):
         result = describe_expiry(int(time.time()) + 3600)
-        assert result.startswith("valid, expires in")
+        assert result.startswith("not expired, expires in")
 
     def test_expired_token(self):
         result = describe_expiry(int(time.time()) - 100)
@@ -241,7 +241,7 @@ class TestDescribeExpiry:
 class TestTokenAuthExpiryStatus:
     def test_valid_jwt(self, make_jwt_token):
         token = make_jwt_token(exp_offset=3600)
-        assert TokenAuth(token).expiry_status().startswith("valid")
+        assert TokenAuth(token).expiry_status().startswith("not expired")
 
     def test_expired_jwt_does_not_raise(self, make_jwt_token):
         token = make_jwt_token(exp_offset=-100)
@@ -250,7 +250,7 @@ class TestTokenAuthExpiryStatus:
     def test_valid_macaroon(self, make_macaroon_token):
         before = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
         token = make_macaroon_token(before=before)
-        assert TokenAuth(token).expiry_status().startswith("valid")
+        assert TokenAuth(token).expiry_status().startswith("not expired")
 
     def test_expired_macaroon_does_not_raise(self, make_macaroon_token):
         before = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 100))
