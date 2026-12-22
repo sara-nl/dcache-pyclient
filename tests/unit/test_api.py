@@ -39,3 +39,27 @@ class TestNotFound:
             api._handle_response(_response(404, url))
         assert str(exc_info.value) == f"Not found: {url}"
         assert exc_info.value.url == url
+
+
+class TestGetTimeout:
+    def _timeouts(self, api, **kwargs):
+        seen = []
+
+        def handler(request):
+            seen.append(request.extensions["timeout"])
+            return httpx.Response(200, json={})
+
+        api._client._transport = httpx.MockTransport(handler)
+        api.get("user", **kwargs)
+        return seen[0]
+
+    def test_default_timeouts(self, api):
+        timeouts = self._timeouts(api)
+        assert timeouts["connect"] == 30.0
+        assert timeouts["read"] == 300.0
+
+    def test_own_timeout(self, api):
+        # Connecting gets half, as httpx tries IPv4 and IPv6 each with the full connect timeout.
+        timeouts = self._timeouts(api, timeout=10)
+        assert timeouts["connect"] == 5
+        assert timeouts["read"] == 10

@@ -255,13 +255,23 @@ def test_decode_macaroon_includes_iid_and_max_upload():
 
 
 class Recorder:
-    """A MockTransport handler that records requests and returns a fixed response."""
+    """A MockTransport handler that records requests and returns a fixed response.
 
-    def __init__(self, response):
+    Requests to the REST API's ``user`` endpoint (the check whether a
+    macaroon was revoked) get ``user_response``, and are recorded
+    separately.
+    """
+
+    def __init__(self, response, user_response=None):
         self.response = response
+        self.user_response = user_response or httpx.Response(200, json={"status": "AUTHENTICATED"})
         self.requests = []
+        self.user_requests = []
 
     def __call__(self, request):
+        if request.url.path == "/api/v1/user":
+            self.user_requests.append(request)
+            return self.user_response
         self.requests.append(request)
         return self.response
 
@@ -293,8 +303,8 @@ class FakeAPI:
         return info
 
 
-def make_service(response, auth=None, default_ip=None, api=None):
-    recorder = Recorder(response)
+def make_service(response, auth=None, default_ip=None, user_response=None, api=None):
+    recorder = Recorder(response, user_response)
     api = api or FakeAPI(auth=auth)
     service = MacaroonService(
         api, default_ip=default_ip,
@@ -830,3 +840,398 @@ def test_cli_parser_accepts_getmacaroon():
             args.max_file_size, args.output) == (
         PATH, "LIST", "1h", "auto", True, "1G", ["tokenfile", "x.conf"])
     assert mod.DEFAULT_PERMISSIONS == "DOWNLOAD,LIST"
+
+
+# ---- Revocation (#97) ----
+
+from ada.models import MacaroonRevocation  # noqa: E402
+from ada.services.macaroon import (  # noqa: E402
+    check_revocable,
+    log_revocation,
+    read_macaroon_text,
+    rename_revoked_tokenfile,
+    revoked_tokenfile_name,
+)
+
+EXPIRED = "2020-01-01T00:00:00.000Z"
+OIDC_TOKEN = (
+    base64.urlsafe_b64encode(b'{"alg":"RS256"}').decode().rstrip("=") + "."
+    + base64.urlsafe_b64encode(b'{"exp":1900000000}').decode().rstrip("=") + ".sig"
+)
+
+
+def revocation_response(status=204, reason=None, text=""):
+    extensions = {"reason_phrase": reason.encode()} if reason else {}
+    return httpx.Response(status, text=text, extensions=extensions)
+
+
+class TestReadMacaroonText:
+    def test_rclone_tokenfile(self):
+        token = make_macaroon()
+        text = (f"[share]\ntype = webdav\nurl = {DOOR}/\nvendor = other\n"
+                f"user =\npass =\nbearer_token = {token}\n")
+        assert read_macaroon_text(text) == (token, DOOR)
+
+    def test_bare_macaroon(self):
+        token = make_macaroon()
+        assert read_macaroon_text(f"\n  {token}  \n") == (token, None)
+
+    def test_link(self):
+        token = make_macaroon()
+        link = f"{DOOR}{PATH}?authz={quote(token, safe='')}"
+        assert read_macaroon_text(link + "\n") == (token, DOOR)
+
+    @pytest.mark.parametrize("text, message", [
+        ("", "empty"),
+        ("  \n\n", "empty"),
+        ("[share]\nbearer_token =\n", "bearer_token in the tokenfile is empty"),
+        (f"{DOOR}{PATH}?other=1", "no macaroon"),
+    ])
+    def test_invalid(self, text, message):
+        with pytest.raises(AdaValidationError, match=message):
+            read_macaroon_text(text)
+
+
+class TestCheckRevocable:
+    def test_macaroon(self):
+        properties, expires = check_revocable(make_macaroon())
+        assert properties["iid"] == "xK3dqTbe"
+        assert expires == datetime(2030, 1, 1, tzinfo=timezone.utc)
+
+    @pytest.mark.parametrize("token, message", [
+        (OIDC_TOKEN, "OIDC token, not a macaroon"),
+        ("not-a-token", "not a macaroon"),
+        (make_macaroon(iid=""), "no Issue ID"),
+    ])
+    def test_refused(self, token, message):
+        with pytest.raises(AdaValidationError, match=message):
+            check_revocable(token)
+
+
+class TestRevokeMacaroon:
+    def test_request(self, no_discovery):
+        token = make_macaroon()
+        service, recorder = make_service(revocation_response(204))
+        result = service.revoke_macaroon(token)
+
+        [request] = recorder.requests
+        assert request.method == "POST"
+        assert str(request.url) == f"{DOOR}/"
+        assert request.headers["Content-Type"] == "application/macaroon-revocation"
+        assert request.headers["Authorization"] == "Bearer oidc-token-placeholder"
+        assert json.loads(request.content) == {"macaroon": token}
+        assert result.status == MacaroonRevocation.REVOKED
+        # First checked with the macaroon itself whether it was revoked before
+        [check] = recorder.user_requests
+        assert str(check.url) == "https://dcache.example.org:3880/api/v1/user"
+        assert check.headers["Authorization"] == f"Bearer {token}"
+        assert result.iid == "xK3dqTbe"
+        assert result.door == DOOR
+        assert result.expires == datetime(2030, 1, 1, tzinfo=timezone.utc)
+        assert token not in repr(result)
+
+    def test_given_door_is_used(self, no_discovery):
+        service, recorder = make_service(revocation_response(204))
+        service.revoke_macaroon(make_macaroon(), door="https://other.example.org:2881/")
+        assert str(recorder.requests[0].url) == "https://other.example.org:2881/"
+        no_discovery.assert_not_called()
+
+    def test_http_door_refused(self, no_discovery):
+        service, recorder = make_service(revocation_response(204))
+        with pytest.raises(AdaValidationError, match="https"):
+            service.revoke_macaroon(make_macaroon(), door="http://door.example.org")
+        assert recorder.requests == []
+
+    def test_defaults_to_the_macaroon_you_authenticate_with(self, no_discovery):
+        token = make_macaroon()
+        service, recorder = make_service(revocation_response(204), auth=TokenAuth(token))
+        assert service.revoke_macaroon().status == MacaroonRevocation.REVOKED
+        assert json.loads(recorder.requests[0].content) == {"macaroon": token}
+        assert recorder.requests[0].headers["Authorization"] == f"Bearer {token}"
+
+    def test_no_macaroon_and_oidc_auth(self, no_discovery):
+        service, recorder = make_service(revocation_response(204))
+        with pytest.raises(AdaValidationError, match="not with a macaroon"):
+            service.revoke_macaroon()
+        assert recorder.requests == []
+
+    def test_expired_macaroon_is_not_sent(self, no_discovery):
+        service, recorder = make_service(revocation_response(204))
+        result = service.revoke_macaroon(make_macaroon(before=EXPIRED))
+        assert result.status == MacaroonRevocation.EXPIRED
+        assert result.door == ""
+        assert recorder.requests == []
+        no_discovery.assert_not_called()
+
+    @pytest.mark.parametrize("status, text, error, message", [
+        (403, "Macaroon belongs to another user", AdaForbiddenError,
+         "Macaroon belongs to another user. Only the user who obtained"),
+        (501, "Method POST is not implemented.", AdaAPIError,
+         "does not support revoking macaroons \\(HTTP 501\\)"),
+        (405, "", AdaAPIError, "does not support revoking macaroons \\(HTTP 405\\)"),
+        (429, "Too many revoked macaroons for alice (100)", AdaAPIError,
+         "as many macaroons as this dCache instance allows per user"),
+        (503, "Too many revoked macaroons (10000)", AdaAPIError,
+         "doesn't accept new revocations"),
+        (400, "<html><head><title>Error 400 Unknown secret for macaroon</title></head></html>",
+         AdaAPIError, "another dCache instance"),
+        (400, "<html><head><title>Error 400 Not a macaroon: too short</title></head></html>",
+         AdaAPIError, "refused to revoke the macaroon \\(HTTP 400\\): Error 400 Not a macaroon"),
+    ])
+    def test_errors(self, no_discovery, status, text, error, message):
+        service, _ = make_service(revocation_response(status, text=text))
+        with pytest.raises(error, match=message) as excinfo:
+            service.revoke_macaroon(make_macaroon())
+        assert excinfo.value.status_code == status
+
+    @pytest.mark.parametrize("status", [403, 429, 501, 503])
+    def test_errors_mention_issue_id(self, no_discovery, status):
+        service, _ = make_service(revocation_response(status))
+        with pytest.raises(AdaAPIError, match="Issue ID \\(xK3dqTbe\\)"):
+            service.revoke_macaroon(make_macaroon())
+
+    def test_401(self, no_discovery):
+        service, _ = make_service(revocation_response(401, reason="login failed"))
+        with pytest.raises(AdaAuthenticationError, match="rejected the credentials"):
+            service.revoke_macaroon(make_macaroon())
+
+    def test_already_revoked_when_authenticating_with_itself(self, no_discovery):
+        # If the check missed it, the revocation request tells it too
+        token = make_macaroon()
+        response = revocation_response(401, reason="Unauthorized", text=(
+            "<html><head><title>Error 401 macaroon has been revoked</title></head></html>"))
+        service, _ = make_service(response, auth=TokenAuth(token))
+        assert service.revoke_macaroon().status == MacaroonRevocation.ALREADY_REVOKED
+
+    @pytest.mark.parametrize("user_response", [
+        httpx.Response(401, json={"message": "macaroon has been revoked", "status": "401"},
+                       extensions={"reason_phrase": b"Unauthorized"}),
+        httpx.Response(401, text="<title>Error 401 macaroon has been revoked</title>",
+                       extensions={"reason_phrase": b"Unauthorized"}),
+    ])
+    def test_already_revoked_is_not_revoked_again(self, no_discovery, user_response):
+        service, recorder = make_service(revocation_response(204), user_response=user_response)
+        result = service.revoke_macaroon(make_macaroon())
+        assert result.status == MacaroonRevocation.ALREADY_REVOKED
+        assert result.iid == "xK3dqTbe"
+        assert recorder.requests == []
+        no_discovery.assert_not_called()
+
+    @pytest.mark.parametrize("user_response", [
+        httpx.Response(401, extensions={"reason_phrase": b"macaroon login denied: Client "
+                                                         b"fails to match IP caveat"}),
+        httpx.Response(401, extensions={"reason_phrase": b"Unauthorized"}),
+        httpx.Response(500, text="oops"),
+    ])
+    def test_other_check_answers_revoke(self, no_discovery, user_response):
+        service, recorder = make_service(revocation_response(204), user_response=user_response)
+        assert service.revoke_macaroon(make_macaroon()).status == MacaroonRevocation.REVOKED
+        assert len(recorder.requests) == 1
+
+    def test_check_network_error_revokes(self, no_discovery):
+        def handler(request):
+            if request.url.path == "/api/v1/user":
+                raise httpx.ConnectError("no route")
+            return revocation_response(204)
+
+        service, _ = make_service(revocation_response(204))
+        service._http_client = httpx.Client(transport=httpx.MockTransport(handler))
+        assert service.revoke_macaroon(make_macaroon()).status == MacaroonRevocation.REVOKED
+
+    def test_revoked_credentials_of_other_macaroon_is_an_error(self, no_discovery):
+        response = revocation_response(401, reason="Unauthorized", text=(
+            "<html><head><title>Error 401 macaroon has been revoked</title></head></html>"))
+        service, _ = make_service(response, auth=TokenAuth(make_macaroon(iid="other")),
+                                  user_response=httpx.Response(200, json={}))
+        with pytest.raises(AdaAuthenticationError, match="has been revoked"):
+            service.revoke_macaroon(make_macaroon())
+
+    def test_ip_caveat_hint_when_authenticating_with_itself(self, no_discovery):
+        token = make_macaroon(ip="192.0.2.0/24")
+        reason = ("macaroon login denied: Invalid macaroon [-:x]: "
+                  "Client fails to match IP caveat ip:192.0.2.0/24")
+        service, _ = make_service(revocation_response(401, reason=reason), auth=TokenAuth(token))
+        with pytest.raises(AdaAuthenticationError, match="Authenticate in another way"):
+            service.revoke_macaroon()
+
+
+class TestRenameRevokedTokenfile:
+    def test_rename(self, tmp_path):
+        path = tmp_path / "share.conf"
+        path.write_text("bearer_token = x\n")
+        assert rename_revoked_tokenfile(path) == tmp_path / "share.conf.revoked"
+        assert not path.exists()
+        assert (tmp_path / "share.conf.revoked").read_text() == "bearer_token = x\n"
+
+    def test_existing_revoked_file_is_kept(self, tmp_path):
+        path = tmp_path / "share.conf"
+        (tmp_path / "share.conf.revoked").write_text("old")
+        (tmp_path / "share.conf.revoked.1").write_text("older")
+        assert revoked_tokenfile_name(path) == tmp_path / "share.conf.revoked.2"
+
+
+class TestLogRevocation:
+    def test_entry(self, tmp_path):
+        token = make_macaroon()
+        properties, expires = check_revocable(token)
+        logfile = tmp_path / "sub" / "macaroons.log"
+        revocation = MacaroonRevocation(MacaroonRevocation.REVOKED, "xK3dqTbe", door=DOOR,
+                                        properties=properties, expires=expires)
+        log_revocation(revocation, str(logfile))
+        log_revocation(revocation, str(logfile))
+
+        lines = logfile.read_text().splitlines()
+        assert len(lines) == 2
+        entry = json.loads(lines[0])
+        assert entry["iid"] == "xK3dqTbe"
+        assert entry["door"] == DOOR
+        assert entry["expires"] == "2030-01-01T00:00:00+00:00"
+        assert entry["properties"]["path"] == PATH
+        assert "revoked" in entry
+        assert token not in logfile.read_text()
+        assert stat.S_IMODE(logfile.stat().st_mode) == 0o600
+
+
+def _revoke_args(**overrides):
+    args = dict(file=None, tokenfile=None, tokenclient=None, token=False, netrcfile=None,
+                netrc=False, proxyfile=None, proxy=False, api=None, no_igtf=False,
+                no_verify=False, debug=False)
+    args.update(overrides)
+    return SimpleNamespace(**args)
+
+
+class _FakeClient:
+    def __init__(self, status=MacaroonRevocation.REVOKED):
+        self.status = status
+        self.calls = []
+
+    def revoke_macaroon(self, macaroon, door=None):
+        self.calls.append((macaroon, door))
+        properties, expires = check_revocable(macaroon)
+        return MacaroonRevocation(self.status, properties["iid"], door=door or DOOR,
+                                  properties=properties, expires=expires)
+
+
+@pytest.fixture
+def revoke_env(tmp_path, monkeypatch):
+    """Run revokemacaroon with a fake client; returns (run, client, get_client)."""
+    from ada.config import AdaConfig
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("BEARER_TOKEN", raising=False)
+    config = AdaConfig(api="https://dcache.example.org:3880/api/v1")
+    monkeypatch.setattr(commands, "load_config", lambda: config)
+    client = _FakeClient()
+    patcher = patch("ada.cli.commands.__get_client__")
+    get_client = patcher.start()
+    get_client.return_value.__enter__.return_value = client
+    yield SimpleNamespace(client=client, get_client=get_client, config=config)
+    patcher.stop()
+
+
+def _tokenfile(tmp_path, token, name="share.conf"):
+    path = tmp_path / name
+    path.write_text(f"[share]\ntype = webdav\nurl = {DOOR}\nbearer_token = {token}\n")
+    path.chmod(0o600)
+    return path
+
+
+class TestRevokemacaroonCommand:
+    def test_file_authenticates_with_the_macaroon_itself(self, tmp_path, revoke_env, capsys):
+        token = make_macaroon()
+        path = _tokenfile(tmp_path, token)
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+
+        assert revoke_env.get_client.call_args.kwargs == {"token": token}
+        assert revoke_env.client.calls == [(token, DOOR)]
+        assert not path.exists()
+        assert (tmp_path / "share.conf.revoked").exists()
+        out = capsys.readouterr()
+        assert "iid: xK3dqTbe" in out.out
+        assert "has been revoked" in out.out
+        assert "share.conf.revoked" in out.out
+        assert token not in out.out + out.err
+        logfile = tmp_path / ".ada" / "macaroons.log"
+        assert json.loads(logfile.read_text())["iid"] == "xK3dqTbe"
+
+    def test_already_revoked(self, tmp_path, revoke_env, capsys):
+        revoke_env.client.status = MacaroonRevocation.ALREADY_REVOKED
+        path = _tokenfile(tmp_path, make_macaroon())
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+        out = capsys.readouterr().out
+        assert "had already been revoked" in out
+        assert "has been revoked at" not in out
+        # The tokenfile is still useless, so it is renamed; nothing new to log
+        assert (tmp_path / "share.conf.revoked").exists()
+        assert not (tmp_path / ".ada" / "macaroons.log").exists()
+
+    @pytest.mark.parametrize("name", ["share.conf.revoked", "share.conf.revoked.2"])
+    def test_revoked_file_is_not_renamed_again(self, tmp_path, revoke_env, name):
+        path = _tokenfile(tmp_path, make_macaroon(), name=name)
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+        assert sorted(p.name for p in tmp_path.glob("share*")) == [name]
+
+    def test_file_with_other_credentials(self, tmp_path, revoke_env):
+        token = make_macaroon()
+        path = _tokenfile(tmp_path, token)
+        commands.revokemacaroon(_revoke_args(file=str(path), netrc=True))
+        assert revoke_env.get_client.call_args.kwargs == {"token": None}
+
+    def test_expired_macaroon_is_not_revoked(self, tmp_path, revoke_env, capsys):
+        path = _tokenfile(tmp_path, make_macaroon(before=EXPIRED))
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+        revoke_env.get_client.assert_not_called()
+        assert path.exists()
+        assert "already expired" in capsys.readouterr().out
+
+    def test_missing_file(self, tmp_path, revoke_env):
+        with pytest.raises(AdaPathError, match="does not exist"):
+            commands.revokemacaroon(_revoke_args(file=str(tmp_path / "nope.conf")))
+
+    def test_stdin_link(self, tmp_path, revoke_env, monkeypatch):
+        import io
+        token = make_macaroon()
+        door = "https://other.example.org:2881"
+        monkeypatch.setattr("sys.stdin", io.StringIO(f"{door}{PATH}?authz={quote(token, safe='')}\n"))
+        commands.revokemacaroon(_revoke_args(file="-"))
+        assert revoke_env.client.calls == [(token, door)]
+
+    def test_tokenfile_you_authenticate_with(self, tmp_path, revoke_env, capsys):
+        token = make_macaroon()
+        path = _tokenfile(tmp_path, token)
+        commands.revokemacaroon(_revoke_args(tokenfile=str(path)))
+        # The client authenticates with the tokenfile, which also gives the door.
+        assert revoke_env.get_client.call_args.kwargs == {"token": None}
+        assert revoke_env.client.calls == [(token, None)]
+        assert (tmp_path / "share.conf.revoked").exists()
+
+    def test_warns_when_config_refers_to_renamed_tokenfile(self, tmp_path, revoke_env, capsys):
+        path = _tokenfile(tmp_path, make_macaroon())
+        revoke_env.config.tokenfile = str(path)
+        commands.revokemacaroon(_revoke_args())
+        assert "configuration (tokenfile in ada.conf" in capsys.readouterr().err
+
+    def test_bearer_token_warning(self, revoke_env, monkeypatch, capsys):
+        token = make_macaroon()
+        monkeypatch.setenv("BEARER_TOKEN", token)
+        commands.revokemacaroon(_revoke_args())
+        assert revoke_env.client.calls == [(token, None)]
+        assert "unset BEARER_TOKEN" in capsys.readouterr().err
+
+    def test_oidc_auth_without_file(self, revoke_env, monkeypatch):
+        monkeypatch.setenv("BEARER_TOKEN", OIDC_TOKEN)
+        with pytest.raises(AdaValidationError, match="not with a macaroon"):
+            commands.revokemacaroon(_revoke_args())
+        revoke_env.get_client.assert_not_called()
+
+    @pytest.mark.parametrize("auth", [{"netrc": True}, {"proxy": True}, {"tokenclient": "x"}])
+    def test_other_auth_without_file(self, revoke_env, auth):
+        with pytest.raises(AdaValidationError, match="Give the file with the macaroon"):
+            commands.revokemacaroon(_revoke_args(**auth))
+
+
+def test_cli_parser_accepts_revokemacaroon():
+    from ada.cli.app import parse_args
+    args = parse_args().parse_args(["--netrc", "revokemacaroon", "share.conf"])
+    assert args.func is commands.revokemacaroon
+    assert args.file == "share.conf"
+    assert parse_args().parse_args(["revokemacaroon"]).file is None
