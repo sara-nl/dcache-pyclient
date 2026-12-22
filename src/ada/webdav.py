@@ -155,6 +155,14 @@ def _door_from_doors_api(api: DcacheAPI) -> Optional[str]:
 # ---- Streaming PUT/GET ----
 
 
+def _origin(url: str) -> tuple[str, str, int]:
+    """Scheme, host and port of a URL, with the default port filled in."""
+    parsed = urlparse(url)
+    scheme = parsed.scheme.lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    return scheme, (parsed.hostname or "").lower(), port
+
+
 class WebdavClient:
     """Streaming upload/download over WebDAV, reusing an AuthProvider.
 
@@ -162,7 +170,10 @@ class WebdavClient:
     dCache WebDAV door redirecting to a plain http pool would otherwise
     silently downgrade the connection. Pass ``allow_insecure_redirects``
     to override this (matching the Bash version's behavior). At most 5
-    redirects are followed. Connecting times out after 30 seconds;
+    redirects are followed. A token or password is sent only to the
+    door, not to the target of a redirect: a door may redirect a
+    transfer to a pool, with a URL that authorizes the transfer by
+    itself. Connecting times out after 30 seconds;
     reading has no timeout, since a transfer can take long.
 
     Args:
@@ -183,6 +194,7 @@ class WebdavClient:
         allow_insecure_redirects: bool = False,
     ) -> None:
         self.door = door.rstrip("/")
+        self._door_origin = _origin(self.door)
         self.auth = auth
         self.allow_insecure_redirects = allow_insecure_redirects
 
@@ -226,12 +238,10 @@ class WebdavClient:
             AdaAPIError: If the server returns another HTTP error status.
         """
         url = self.url_for(remote_path)
-        headers = dict(self.auth.headers())
-        if extra_headers:
-            headers.update(extra_headers)
-        httpx_auth = self.auth.get_httpx_auth()
+        credentials = self._credentials()
 
         for _ in range(MAX_REDIRECTS + 1):
+            headers, httpx_auth = self._request_auth(url, credentials, extra_headers)
             with open(local_path, "rb") as handle:
                 response = self._client.put(
                     url, headers=headers, content=handle, auth=httpx_auth,
@@ -260,10 +270,10 @@ class WebdavClient:
             AdaAPIError: If the server returns another HTTP error status.
         """
         url = self.url_for(remote_path)
-        headers = dict(self.auth.headers())
-        httpx_auth = self.auth.get_httpx_auth()
+        credentials = self._credentials()
 
         for _ in range(MAX_REDIRECTS + 1):
+            headers, httpx_auth = self._request_auth(url, credentials)
             with self._client.stream(
                 "GET", url, headers=headers, auth=httpx_auth,
             ) as response:
@@ -281,6 +291,33 @@ class WebdavClient:
         raise AdaTransferError(f"Too many redirects while downloading '{remote_path}'.")
 
     # ---- Internal ----
+
+    def _credentials(self) -> tuple[dict[str, str], Any]:
+        """The auth headers and httpx auth to send to the door."""
+        return dict(self.auth.headers()), self.auth.get_httpx_auth()
+
+    def _request_auth(
+        self,
+        url: str,
+        credentials: tuple[dict[str, str], Any],
+        extra_headers: Optional[dict[str, str]] = None,
+    ) -> tuple[dict[str, str], Any]:
+        """Headers and httpx auth for a request to ``url``.
+
+        Credentials go only to the door. A door may redirect a transfer
+        to a pool, with a URL that authorizes the transfer by itself, so
+        a token or password is not sent there. (An X.509 proxy is still
+        offered in the TLS handshake, which doesn't reveal its key.)
+        """
+        auth_headers, httpx_auth = credentials
+        headers: dict[str, str] = {}
+        if _origin(url) == self._door_origin:
+            headers.update(auth_headers)
+        else:
+            httpx_auth = None
+        if extra_headers:
+            headers.update(extra_headers)
+        return headers, httpx_auth
 
     def _next_url(self, response: httpx.Response) -> str:
         """Validate a redirect response and return the target URL."""
