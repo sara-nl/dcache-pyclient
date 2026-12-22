@@ -53,6 +53,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#advanced-examples">Advanced examples</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#set-labels-and-extended-attributes">Set labels and extended attributes</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#obtaining-macaroons">Obtaining macaroons</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#revoking-macaroons">Revoking macaroons</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#using-different-authentication-methods">Using different authentication methods</a></li>
 </ul>
 </li>
@@ -123,6 +124,7 @@ For more information on how to use <code class="docutils literal notranslate"><s
     <span class="n">download</span>            <span class="n">Download</span> <span class="n">a</span> <span class="n">file</span> <span class="kn">from</span><span class="w"> </span><span class="nn">dCache.</span>
     <span class="n">viewtoken</span>           <span class="n">Decode</span> <span class="ow">and</span> <span class="n">show</span> <span class="n">the</span> <span class="n">properties</span> <span class="n">of</span> <span class="n">the</span> <span class="n">current</span> <span class="n">token</span><span class="o">.</span>
     <span class="n">getmacaroon</span>         <span class="n">Obtain</span> <span class="n">a</span> <span class="n">macaroon</span><span class="p">:</span> <span class="n">a</span> <span class="n">token</span> <span class="n">to</span> <span class="n">share</span> <span class="n">data</span> <span class="ow">or</span> <span class="n">delegate</span> <span class="n">access</span><span class="o">.</span>
+    <span class="n">revokemacaroon</span>      <span class="n">Revoke</span> <span class="n">a</span> <span class="n">macaroon</span><span class="p">,</span> <span class="n">so</span> <span class="n">that</span> <span class="n">dCache</span> <span class="n">refuses</span> <span class="n">it</span> <span class="kn">from</span><span class="w"> </span><span class="nn">now</span> <span class="n">on</span><span class="o">.</span>
     <span class="n">setxattr</span>            <span class="n">Set</span> <span class="n">extended</span> <span class="n">attributes</span> <span class="n">on</span> <span class="n">a</span> <span class="n">file</span><span class="o">.</span>
     <span class="n">rmxattr</span>             <span class="n">Remove</span> <span class="n">one</span> <span class="n">extended</span> <span class="n">attribute</span><span class="p">,</span> <span class="ow">or</span> <span class="nb">all</span><span class="p">,</span> <span class="kn">from</span><span class="w"> </span><span class="nn">a</span> <span class="n">file</span><span class="o">.</span>
     <span class="n">lsxattr</span>             <span class="n">List</span> <span class="n">extended</span> <span class="n">attributes</span> <span class="n">of</span> <span class="n">a</span> <span class="n">file</span><span class="p">,</span> <span class="ow">or</span> <span class="n">check</span> <span class="n">a</span> <span class="n">specific</span> <span class="n">key</span><span class="o">.</span>
@@ -347,6 +349,55 @@ is not logged, so the log can’t be used to steal it.</p>
 <p>For more examples of how to use a macaroon (curl, rclone, browser), see
 the dCache User Guide, chapter
 <a class="reference external" href="https://www.dcache.org/manuals/UserGuide-11.2/macaroons.shtml">Understanding macaroons</a>.</p>
+</section>
+<section id="revoking-macaroons">
+<h3>Revoking macaroons<a class="headerlink" href="#revoking-macaroons" title="Link to this heading"></a></h3>
+<p>If a macaroon has leaked, or should stop working before it expires, you
+can revoke it. Within a few seconds, dCache refuses the macaroon:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">--</span><span class="n">api</span> <span class="o">&lt;</span><span class="n">URL</span><span class="o">&gt;</span> <span class="n">revokemacaroon</span> <span class="n">share</span><span class="o">.</span><span class="n">conf</span>
+</pre></div>
+</div>
+<p>Revocation is a last resort. The best protection is to restrict a
+macaroon as much as possible when you obtain it (see above). Revocation
+needs a recent dCache version; if dCache doesn’t support it, ADA tells
+you so.</p>
+<p>Which macaroon is revoked:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span> <span class="pre">FILE</span></code>: the macaroon in <code class="docutils literal notranslate"><span class="pre">FILE</span></code>, a tokenfile (e.g. from
+<code class="docutils literal notranslate"><span class="pre">getmacaroon</span> <span class="pre">--output</span> <span class="pre">tokenfile</span></code>), or a file with only the macaroon or
+a link with it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span> <span class="pre">-</span></code>: the macaroon read from stdin. You can paste the
+macaroon, a link with it, or a tokenfile, then press Ctrl-D. ADA
+doesn’t accept the macaroon itself as an argument, to keep it out of
+your shell history.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span></code> without a file: the macaroon you authenticate with
+(<code class="docutils literal notranslate"><span class="pre">--tokenfile</span></code>, <code class="docutils literal notranslate"><span class="pre">--token</span></code>, or your configuration).</p></li>
+</ul>
+<p>You can only revoke macaroons that you obtained yourself. When you give
+a file or <code class="docutils literal notranslate"><span class="pre">-</span></code> without authentication options, ADA authenticates with the
+macaroon itself. If its IP caveat doesn’t allow the system you run ADA
+on, authenticate as the same user in another way, e.g.
+<code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">--netrc</span> <span class="pre">--api</span> <span class="pre">&lt;URL&gt;</span> <span class="pre">revokemacaroon</span> <span class="pre">share.conf</span></code>.</p>
+<p>After revoking:</p>
+<ul class="simple">
+<li><p>A tokenfile with the macaroon is renamed to <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.revoked</span></code> (or
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.revoked.1</span></code>, etc.), so it isn’t used by accident. It is not
+removed, because it may contain other information.</p></li>
+<li><p>If the macaroon was in <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code>, ADA reminds you to remove it
+with <code class="docutils literal notranslate"><span class="pre">unset</span> <span class="pre">BEARER_TOKEN</span></code>.</p></li>
+<li><p>The revocation is logged in <code class="docutils literal notranslate"><span class="pre">~/.ada/macaroons.log</span></code>.</p></li>
+</ul>
+<p>ADA doesn’t revoke an expired macaroon: it can’t be used anymore anyway.
+Before revoking, ADA checks with the macaroon itself whether dCache
+already refuses it as revoked; if so, ADA tells you that it had already
+been revoked.
+dCache limits how many macaroons a user can revoke (by default 100). A
+revoked macaroon no longer counts once it would have expired anyway.</p>
+<p>If you don’t have the macaroon anymore, ask your dCache administrators
+to revoke it by its Issue ID (<code class="docutils literal notranslate"><span class="pre">iid</span></code>). The Issue IDs of the macaroons you
+obtained with ADA are in <code class="docutils literal notranslate"><span class="pre">~/.ada/macaroons.log</span></code>.</p>
+<p>When you use a revoked macaroon, ADA shows dCache’s reason, e.g.
+<code class="docutils literal notranslate"><span class="pre">macaroon</span> <span class="pre">has</span> <span class="pre">been</span> <span class="pre">revoked</span></code>.</p>
 </section>
 <section id="using-different-authentication-methods">
 <h3>Using different authentication methods<a class="headerlink" href="#using-different-authentication-methods" title="Link to this heading"></a></h3>

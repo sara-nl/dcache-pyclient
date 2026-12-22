@@ -283,6 +283,8 @@
 </li>
       <li><a href="ada.html#ada.exceptions.AdaValidationError">AdaValidationError</a>
 </li>
+      <li><a href="ada.html#ada.models.MacaroonRevocation.ALREADY_REVOKED">ALREADY_REVOKED (ada.models.MacaroonRevocation attribute)</a>
+</li>
       <li><a href="ada.html#ada.config.AdaConfig.api">api (ada.config.AdaConfig attribute)</a>
 </li>
       <li><a href="ada.html#ada.api.authentication_error">authentication_error() (in module ada.api)</a>
@@ -325,6 +327,8 @@
 </li>
       <li><a href="ada.html#ada.auth.check_ip_caveat">check_ip_caveat() (in module ada.auth)</a>
 </li>
+      <li><a href="ada.services.html#ada.services.macaroon.check_revocable">check_revocable() (in module ada.services.macaroon)</a>
+</li>
       <li><a href="ada.services.html#ada.services.macaroon.check_tokenfile_target">check_tokenfile_target() (in module ada.services.macaroon)</a>
 </li>
       <li><a href="ada.html#ada.models.Checksum">Checksum (class in ada.models)</a>
@@ -337,10 +341,10 @@
       </ul></li>
       <li><a href="ada.html#ada.models.Checksum.checksum_type">checksum_type (ada.models.Checksum attribute)</a>
 </li>
-      <li><a href="ada.html#ada.models.TransferResult.checksum_verified">checksum_verified (ada.models.TransferResult attribute)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="ada.html#ada.models.TransferResult.checksum_verified">checksum_verified (ada.models.TransferResult attribute)</a>
+</li>
       <li><a href="ada.html#ada.models.FileInfo.checksums">checksums (ada.models.FileInfo attribute)</a>
 </li>
       <li><a href="ada.services.html#ada.services.checksum.ChecksumService">ChecksumService (class in ada.services.checksum)</a>
@@ -442,7 +446,11 @@
       <li><a href="ada.html#ada.webdav.discover_webdav_door">discover_webdav_door() (in module ada.webdav)</a>
 </li>
       <li><a href="ada.html#ada.models.MacaroonResult.door">door (ada.models.MacaroonResult attribute)</a>
+
+      <ul>
+        <li><a href="ada.html#ada.models.MacaroonRevocation.door">(ada.models.MacaroonRevocation attribute)</a>
 </li>
+      </ul></li>
       <li><a href="ada.html#ada.AdaClient.download">download() (ada.AdaClient method)</a>
 
       <ul>
@@ -473,12 +481,18 @@
         <li><a href="ada.html#ada.models.Subscription.event_type">(ada.models.Subscription attribute)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="ada.services.html#ada.services.events.EventService">EventService (class in ada.services.events)</a>
 </li>
-      <li><a href="ada.html#ada.models.MacaroonResult.expires">expires (ada.models.MacaroonResult attribute)</a>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="ada.html#ada.models.MacaroonRevocation.EXPIRED">EXPIRED (ada.models.MacaroonRevocation attribute)</a>
 </li>
+      <li><a href="ada.html#ada.models.MacaroonResult.expires">expires (ada.models.MacaroonResult attribute)</a>
+
+      <ul>
+        <li><a href="ada.html#ada.models.MacaroonRevocation.expires">(ada.models.MacaroonRevocation attribute)</a>
+</li>
+      </ul></li>
       <li><a href="ada.html#ada.auth.AuthProvider.expiry_status">expiry_status() (ada.auth.AuthProvider method)</a>
 
       <ul>
@@ -619,16 +633,18 @@
 </li>
       <li><a href="ada.html#ada.config.AdaConfig.igtf">igtf (ada.config.AdaConfig attribute)</a>
 </li>
+      <li><a href="ada.html#ada.models.MacaroonRevocation.iid">iid (ada.models.MacaroonRevocation attribute)</a>
+</li>
       <li><a href="ada.html#ada.auth.AuthProvider.ip_caveat_status">ip_caveat_status() (ada.auth.AuthProvider method)</a>
 
       <ul>
         <li><a href="ada.html#ada.auth.TokenAuth.ip_caveat_status">(ada.auth.TokenAuth method)</a>
 </li>
       </ul></li>
-      <li><a href="ada.html#ada.x509utils.DerNode.is_constructed">is_constructed (ada.x509utils.DerNode attribute)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="ada.html#ada.x509utils.DerNode.is_constructed">is_constructed (ada.x509utils.DerNode attribute)</a>
+</li>
       <li><a href="ada.services.html#ada.services.namespace.NamespaceService.is_dir">is_dir() (ada.services.namespace.NamespaceService method)</a>
 </li>
       <li><a href="ada.html#ada.auth.is_jwt">is_jwt() (in module ada.auth)</a>
@@ -697,6 +713,8 @@
 </li>
       <li><a href="ada.services.html#ada.services.events.AdaState.log_request">log_request() (ada.services.events.AdaState method)</a>
 </li>
+      <li><a href="ada.services.html#ada.services.macaroon.log_revocation">log_revocation() (in module ada.services.macaroon)</a>
+</li>
       <li><a href="ada.html#ada.AdaClient.longlist">longlist() (ada.AdaClient method)</a>
 
       <ul>
@@ -718,6 +736,8 @@
       <li><a href="ada.services.html#ada.services.macaroon.macaroon_warnings">macaroon_warnings() (in module ada.services.macaroon)</a>
 </li>
       <li><a href="ada.html#ada.models.MacaroonResult">MacaroonResult (class in ada.models)</a>
+</li>
+      <li><a href="ada.html#ada.models.MacaroonRevocation">MacaroonRevocation (class in ada.models)</a>
 </li>
       <li><a href="ada.services.html#ada.services.macaroon.MacaroonService">MacaroonService (class in ada.services.macaroon)</a>
 </li>
@@ -891,7 +911,11 @@
       <li><a href="ada.html#ada.models.SpaceInfo.precious">precious (ada.models.SpaceInfo attribute)</a>
 </li>
       <li><a href="ada.html#ada.models.MacaroonResult.properties">properties (ada.models.MacaroonResult attribute)</a>
+
+      <ul>
+        <li><a href="ada.html#ada.models.MacaroonRevocation.properties">(ada.models.MacaroonRevocation attribute)</a>
 </li>
+      </ul></li>
       <li><a href="ada.html#ada.auth.ProxyAuth">ProxyAuth (class in ada.auth)</a>
 </li>
   </ul></td>
@@ -930,6 +954,8 @@
 </li>
       <li><a href="ada.html#ada.utils.read_file_list">read_file_list() (in module ada.utils)</a>
 </li>
+      <li><a href="ada.services.html#ada.services.macaroon.read_macaroon_text">read_macaroon_text() (in module ada.services.macaroon)</a>
+</li>
       <li><a href="ada.html#ada.exceptions.AdaAuthenticationError.reason">reason (ada.exceptions.AdaAuthenticationError attribute)</a>
 </li>
       <li><a href="ada.html#ada.models.FileType.REGULAR">REGULAR (ada.models.FileType attribute)</a>
@@ -954,20 +980,22 @@
         <li><a href="ada.services.html#ada.services.xattr.XattrService.remove">(ada.services.xattr.XattrService method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="ada.html#ada.AdaClient.remove_label">remove_label() (ada.AdaClient method)</a>
 
       <ul>
         <li><a href="ada.html#ada.client.AdaClient.remove_label">(ada.client.AdaClient method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="ada.html#ada.AdaClient.remove_xattr">remove_xattr() (ada.AdaClient method)</a>
 
       <ul>
         <li><a href="ada.html#ada.client.AdaClient.remove_xattr">(ada.client.AdaClient method)</a>
 </li>
       </ul></li>
+      <li><a href="ada.services.html#ada.services.macaroon.rename_revoked_tokenfile">rename_revoked_tokenfile() (in module ada.services.macaroon)</a>
+</li>
       <li><a href="ada.html#ada.models.QuotaInfo.replica">replica (ada.models.QuotaInfo attribute)</a>
 </li>
       <li><a href="ada.html#ada.models.QuotaInfo.replica_limit">replica_limit (ada.models.QuotaInfo attribute)</a>
@@ -985,6 +1013,18 @@
       <li><a href="ada.html#ada.utils.resolve_paths">resolve_paths() (in module ada.utils)</a>
 </li>
       <li><a href="ada.html#ada.exceptions.AdaAPIError.response_body">response_body (ada.exceptions.AdaAPIError attribute)</a>
+</li>
+      <li><a href="ada.html#ada.AdaClient.revoke_macaroon">revoke_macaroon() (ada.AdaClient method)</a>
+
+      <ul>
+        <li><a href="ada.html#ada.client.AdaClient.revoke_macaroon">(ada.client.AdaClient method)</a>
+</li>
+        <li><a href="ada.services.html#ada.services.macaroon.MacaroonService.revoke_macaroon">(ada.services.macaroon.MacaroonService method)</a>
+</li>
+      </ul></li>
+      <li><a href="ada.html#ada.models.MacaroonRevocation.REVOKED">REVOKED (ada.models.MacaroonRevocation attribute)</a>
+</li>
+      <li><a href="ada.services.html#ada.services.macaroon.revoked_tokenfile_name">revoked_tokenfile_name() (in module ada.services.macaroon)</a>
 </li>
       <li><a href="ada.html#ada.models.UserInfo.root">root (ada.models.UserInfo attribute)</a>
 </li>
@@ -1065,6 +1105,8 @@
       <li><a href="ada.html#ada.models.BulkRequestStatus.status">status (ada.models.BulkRequestStatus attribute)</a>
 
       <ul>
+        <li><a href="ada.html#ada.models.MacaroonRevocation.status">(ada.models.MacaroonRevocation attribute)</a>
+</li>
         <li><a href="ada.html#ada.models.TransferResult.status">(ada.models.TransferResult attribute)</a>
 </li>
         <li><a href="ada.html#ada.models.UserInfo.status">(ada.models.UserInfo attribute)</a>
