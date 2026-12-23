@@ -148,6 +148,11 @@ variable, raising an error if it is not set. It is mutually exclusive with
 <code class="docutils literal notranslate"><span class="pre">--tokenfile</span></code>, <code class="docutils literal notranslate"><span class="pre">--tokenclient</span></code>, <code class="docutils literal notranslate"><span class="pre">--netrcfile</span></code>, <code class="docutils literal notranslate"><span class="pre">--netrc</span></code>, <code class="docutils literal notranslate"><span class="pre">--proxyfile</span></code>, and <code class="docutils literal notranslate"><span class="pre">--proxy</span></code>. If none
 of these is given, <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is still used automatically when set (see
 <a class="reference internal" href="#environment-variables"><span class="xref myst">Environment Variables</span></a>).</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty, ADA refuses it with an error, instead
+of silently using another authentication method (which may have other
+permissions). An empty variable usually means that the command that should
+have set it failed, e.g. <code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">BEARER_TOKEN=$(ada-cli</span> <span class="pre">getmacaroon</span> <span class="pre">...)</span></code>.
+Unset it (<code class="docutils literal notranslate"><span class="pre">unset</span> <span class="pre">BEARER_TOKEN</span></code>) to use another method.</p>
 <p>The CLI <code class="docutils literal notranslate"><span class="pre">--netrc</span></code> flag does not take a value; it explicitly selects netrc-based
 password authentication from <code class="docutils literal notranslate"><span class="pre">~/.netrc</span></code>. Use <code class="docutils literal notranslate"><span class="pre">--netrcfile</span> <span class="pre">PATH</span></code> instead to use a
 different file. Either way, the file must exist and must not be world-readable

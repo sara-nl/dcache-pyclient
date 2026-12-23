@@ -117,6 +117,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.ProxyAuth.get_ssl_context"><code class="docutils literal notranslate"><span class="pre">ProxyAuth.get_ssl_context()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.auth.bearer_token_from_env"><code class="docutils literal notranslate"><span class="pre">bearer_token_from_env()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.resolve_auth"><code class="docutils literal notranslate"><span class="pre">resolve_auth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.is_jwt"><code class="docutils literal notranslate"><span class="pre">is_jwt()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.decode_jwt_payload"><code class="docutils literal notranslate"><span class="pre">decode_jwt_payload()</span></code></a></li>
@@ -1543,6 +1544,32 @@ otherwise invisible choice visible.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="ada.auth.bearer_token_from_env">
+<span class="sig-prename descclassname"><span class="pre">ada.auth.</span></span><span class="sig-name descname"><span class="pre">bearer_token_from_env</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">required</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.bearer_token_from_env" title="Link to this definition"></a></dt>
+<dd><p>Read the token from <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code>.</p>
+<p>A variable that is set but empty is refused instead of ignored: it
+usually means that the command that should have set it failed, e.g.
+<code class="docutils literal notranslate"><span class="pre">export</span> <span class="pre">BEARER_TOKEN=$(ada-cli</span> <span class="pre">getmacaroon</span> <span class="pre">...)</span></code>. Falling back to
+another authentication method could then silently use a token with
+other permissions.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>required</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Whether a missing variable is an error (<code class="docutils literal notranslate"><span class="pre">--token</span></code>).</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The token, or None if the variable is not set and not required.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the variable is set but empty (or only
+    whitespace), or not set while required.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="ada.auth.resolve_auth">
 <span class="sig-prename descclassname"><span class="pre">ada.auth.</span></span><span class="sig-name descname"><span class="pre">resolve_auth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">token</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenclient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">netrc</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proxy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.resolve_auth" title="Link to this definition"></a></dt>
 <dd><p>Pick the authentication method from arguments, environment and config.</p>
@@ -1571,7 +1598,8 @@ host name (for netrc) and the <code class="docutils literal notranslate"><span c
 <dd class="field-even"><p>The authentication method.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found.</p>
+<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, or
+    <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider">AuthProvider</a></p>
@@ -1944,8 +1972,9 @@ the <code class="docutils literal notranslate"><span class="pre">ada</span></cod
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If no API URL is given, or it does not start
     with <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, or the
-    credentials can’t be read (e.g. a missing proxy file).</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, the
+    credentials can’t be read (e.g. a missing proxy file), or
+    <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTokenExpiredError" title="ada.exceptions.AdaTokenExpiredError"><strong>AdaTokenExpiredError</strong></a> – If the token or proxy has expired, or
     expires within 60 seconds.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaSecurityError" title="ada.exceptions.AdaSecurityError"><strong>AdaSecurityError</strong></a> – If a token, netrc or config file is readable
@@ -4531,8 +4560,9 @@ the <code class="docutils literal notranslate"><span class="pre">ada</span></cod
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If no API URL is given, or it does not start
     with <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, or the
-    credentials can’t be read (e.g. a missing proxy file).</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, the
+    credentials can’t be read (e.g. a missing proxy file), or
+    <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTokenExpiredError" title="ada.exceptions.AdaTokenExpiredError"><strong>AdaTokenExpiredError</strong></a> – If the token or proxy has expired, or
     expires within 60 seconds.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaSecurityError" title="ada.exceptions.AdaSecurityError"><strong>AdaSecurityError</strong></a> – If a token, netrc or config file is readable
