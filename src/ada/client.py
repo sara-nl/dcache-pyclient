@@ -898,7 +898,9 @@ class AdaClient:
             The claims of an OIDC token (e.g. ``sub``, ``iss``,
             ``scope``, with ``exp``/``iat``/``nbf`` as ISO 8601 dates),
             or the caveats of a macaroon (e.g. ``before``, ``path``,
-            ``activity``, ``ip``).
+            ``activity``, ``ip``). If a macaroon has more than one
+            caveat of the same kind, only the first is included; use
+            ``client.auth.token_properties()`` to get them all.
 
         Raises:
             AdaAuthError: If the client does not use token

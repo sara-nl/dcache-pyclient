@@ -93,6 +93,13 @@ class TestViewtokenDcacheCheck:
         whoami.assert_not_called()
 
 
+def test_viewtoken_shows_repeated_caveats(make_macaroon_token, capsys):
+    # The second one restricts the macaroon further (#118).
+    token = make_macaroon_token(before=_in(3600), activity="LIST,STAGE\nactivity:LIST")
+    out = _run_viewtoken(token, capsys)
+    assert "  activity: LIST,STAGE\n  activity: LIST\n" in out
+
+
 class TestViewtokenIpCaveat:
     def test_jwt_has_no_ip_caveat_line(self, make_jwt_token, capsys):
         # OIDC tokens never have IP caveats, so don't warn about it (#69).

@@ -109,6 +109,21 @@ class AuthProvider(ABC):
             "Token viewing is not supported for this authentication method."
         )
 
+    def token_properties(self) -> list[tuple[str, Any]]:
+        """Decode the token, to show all its properties in order.
+
+        Unlike :meth:`view_token`, this includes every caveat of a
+        macaroon that has more than one of the same kind.
+
+        Returns:
+            The (name, value) pairs of the claims (OIDC) or caveats
+            (macaroon).
+
+        Raises:
+            AdaAuthError: If the method does not use a token.
+        """
+        return list(self.view_token().items())
+
     def expiry_status(self) -> str:
         """Describe when the token expires, without failing if it has.
 
@@ -209,6 +224,11 @@ class TokenAuth(AuthProvider):
             return decode_macaroon(self.token)
         raise _unknown_token_format_error(self.source)
 
+    def token_properties(self) -> list[tuple[str, Any]]:
+        if is_macaroon(self.token):
+            return macaroon_properties(decode_macaroon_raw(self.token))
+        return super().token_properties()
+
     def expiry_status(self) -> str:
         if is_jwt(self.token):
             exp_unix = get_jwt_expiry(self.token)
@@ -223,7 +243,7 @@ class TokenAuth(AuthProvider):
         if is_jwt(self.token):
             return None
         if is_macaroon(self.token):
-            return check_ip_caveat(decode_macaroon(self.token).get("ip", ""))
+            return check_ip_caveat(*_caveat_values(decode_macaroon_raw(self.token), "ip"))
         raise _unknown_token_format_error(self.source)
 
 
@@ -893,8 +913,8 @@ _MACAROON_CAVEAT_PATTERN = re.compile(
 _MACAROON_HEADER_PATTERN = re.compile(r"^(?:[0-9a-f]{4})?(location|identifier)\s+(.*)$")
 
 
-def decode_macaroon(token: str) -> dict[str, str]:
-    """Decode a Macaroon and return its properties as a dict.
+def macaroon_properties(decoded_text: str) -> list[tuple[str, str]]:
+    """Get all properties of a macaroon, in order.
 
     Parses the decoded text for the ``location``/``identifier`` header
     fields and known caveats like ``before:``, ``activity:``,
@@ -902,27 +922,57 @@ def decode_macaroon(token: str) -> dict[str, str]:
     each caveat line with a hex length and a ``cid `` tag (e.g.
     ``002ecid before:2026-...Z``), so caveats are searched for
     anywhere in the line rather than requiring them at the start.
+
+    A macaroon can have more than one caveat of the same kind, when it
+    was restricted further after it was issued. dCache applies them all:
+
+    - ``before``: the earliest counts.
+    - ``ip``: the client must match every one.
+    - ``activity``: each may only narrow the one before; dCache refuses
+      a macaroon in which a later one adds an activity.
+    - ``path`` and ``root``: each is relative to the ones of the same kind
+      before it, so ``path:/a`` followed by ``path:/b`` gives access to
+      ``/a/b``. A ``path`` is also relative to the ``root`` before it. A
+      ``root`` after a ``path`` must be above, equal to or below that
+      path; otherwise dCache refuses the macaroon.
+
+    Args:
+        decoded_text: The decoded macaroon, from
+            :func:`decode_macaroon_raw`.
+
+    Returns:
+        The (name, value) pairs.
     """
-    raw = decode_macaroon_raw(token)
+    properties = []
+    for line in decoded_text.splitlines():
+        match = _MACAROON_HEADER_PATTERN.match(line) or _MACAROON_CAVEAT_PATTERN.search(line)
+        if match:
+            properties.append((match.group(1), match.group(2).strip()))
+    return properties
+
+
+def _caveat_values(decoded_text: str, name: str) -> list[str]:
+    """Get the values of all caveats of one kind, in order."""
+    return [value for key, value in macaroon_properties(decoded_text) if key == name]
+
+
+def decode_macaroon(token: str) -> dict[str, str]:
+    """Decode a Macaroon and return its properties as a dict.
+
+    If the macaroon has more than one caveat of the same kind, only the
+    first is included, although later ones restrict it further. Use
+    :func:`macaroon_properties` to get them all.
+    """
     properties: dict[str, str] = {}
-
-    for line in raw.splitlines():
-        header_match = _MACAROON_HEADER_PATTERN.match(line)
-        if header_match:
-            key, value = header_match.group(1), header_match.group(2).strip()
-            properties.setdefault(key, value)
-            continue
-
-        caveat_match = _MACAROON_CAVEAT_PATTERN.search(line)
-        if caveat_match:
-            key, value = caveat_match.group(1), caveat_match.group(2).strip()
-            properties.setdefault(key, value)
-
+    for key, value in macaroon_properties(decode_macaroon_raw(token)):
+        properties.setdefault(key, value)
     return properties
 
 
 def extract_macaroon_expiry(decoded_text: str) -> Optional[int]:
-    """Get the expiry time of a macaroon, from its ``before:`` caveat.
+    """Get the expiry time of a macaroon, from its ``before:`` caveats.
+
+    If there is more than one, the earliest counts.
 
     Args:
         decoded_text: The decoded macaroon, from
@@ -933,13 +983,17 @@ def extract_macaroon_expiry(decoded_text: str) -> Optional[int]:
         ``before:`` caveat.
 
     Raises:
-        AdaAuthError: If the ``before:`` time can't be parsed.
+        AdaAuthError: If a ``before:`` time can't be parsed.
     """
-    match = re.search(r"before:([0-9T:.\-]+Z)", decoded_text)
-    if not match:
-        return None
+    times = [
+        _parse_before(value) for value in _caveat_values(decoded_text, "before")
+        if re.fullmatch(r"[0-9T:.\-]+Z", value)
+    ]
+    return min(times, default=None)
 
-    exp_str = match.group(1)
+
+def _parse_before(exp_str: str) -> int:
+    """Parse the time in a ``before:`` caveat to a Unix timestamp."""
     try:
         # Parse ISO 8601 timestamp (e.g., "2024-12-31T23:59:59.000Z")
         # Try with microseconds first, then without
@@ -1000,30 +1054,35 @@ def get_public_ip(version: int) -> Optional[str]:
     return None
 
 
-def check_ip_caveat(ip_caveat: str) -> str:
-    """Check this system's public IP address(es) against a macaroon's IP caveat.
+def check_ip_caveat(*ip_caveats: str) -> str:
+    """Check this system's public IP address(es) against a macaroon's IP caveats.
 
     Args:
-        ip_caveat: Comma-separated list of IPs/subnets, as found in a
-            macaroon's ``ip:`` caveat.
+        *ip_caveats: The value of each ``ip:`` caveat of the macaroon: a
+            comma-separated list of IPs/subnets. An address must match
+            all caveats.
 
     Returns:
         A human-readable status message. Never raises — this is purely
         informational.
     """
-    if not ip_caveat.strip():
+    ip_caveats = tuple(caveat for caveat in ip_caveats if caveat.strip())
+    if not ip_caveats:
         return "empty. Warning: use IP caveats in a macaroon to reduce security risks."
 
-    try:
-        networks = [
-            ipaddress.ip_network(item.strip(), strict=False)
-            for item in ip_caveat.split(",")
-            if item.strip()
-        ]
-    except ValueError as exc:
-        return f"could not parse IP caveat '{ip_caveat}': {exc}"
-    if not networks:
-        return f"could not parse IP caveat '{ip_caveat}'."
+    networks_per_caveat = {}
+    for ip_caveat in ip_caveats:
+        try:
+            networks = [
+                ipaddress.ip_network(item.strip(), strict=False)
+                for item in ip_caveat.split(",")
+                if item.strip()
+            ]
+        except ValueError as exc:
+            return f"could not parse IP caveat '{ip_caveat}': {exc}"
+        if not networks:
+            return f"could not parse IP caveat '{ip_caveat}'."
+        networks_per_caveat[ip_caveat] = networks
 
     results = []
     for version, label in ((4, "IPv4"), (6, "IPv6")):
@@ -1031,8 +1090,14 @@ def check_ip_caveat(ip_caveat: str) -> str:
         if my_ip is None:
             continue
         addr = ipaddress.ip_address(my_ip)
-        matched = any(addr in net for net in networks if net.version == version)
-        results.append(f"{label} ({my_ip}) {'matches' if matched else 'does not match'}")
+        failed = [
+            caveat for caveat, networks in networks_per_caveat.items()
+            if not any(addr in net for net in networks if net.version == version)
+        ]
+        result = f"{label} ({my_ip}) {'does not match' if failed else 'matches'}"
+        if failed and len(networks_per_caveat) > 1:
+            result += f" {' and '.join(failed)}"  # say which of them
+        results.append(result)
 
     if not results:
         return "could not determine this system's public IP address(es); unable to check."
@@ -1145,8 +1210,11 @@ def _validate_macaroon(token: str, source: str, command: Optional[str]) -> None:
     _check_expiry(exp_unix, source)
 
     if command == "stage":
-        # Check for STAGE activity permission
-        if "activity:" in decoded and "STAGE" not in decoded:
+        # Every activity caveat must allow STAGE; without one, all is allowed.
+        if not all(
+            "STAGE" in [activity.strip() for activity in value.split(",")]
+            for value in _caveat_values(decoded, "activity")
+        ):
             raise AdaTokenPermissionError(
                 "You want to stage data from tape, but your macaroon token "
                 "does not have the STAGE activity permission. "

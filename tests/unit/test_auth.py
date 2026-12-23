@@ -322,6 +322,76 @@ class TestIpCaveatStatus:
         assert _NoTokenAuth().ip_caveat_status() is None
 
 
+def _macaroon(*caveats: str) -> str:
+    """A macaroon with these caveats, in this order, in dCache's V1 format."""
+    packets = ["location test-macaroon", "identifier abcdefgh",
+               *(f"cid {caveat}" for caveat in caveats), "signature 0123456789abcdef"]
+    text = "".join(f"{len(packet) + 5:04x}{packet}\n" for packet in packets)
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def _before(seconds: int) -> str:
+    return time.strftime("before:%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + seconds))
+
+
+class TestRepeatedCaveats:
+    """A macaroon can have several caveats of a kind; dCache applies them all (#118)."""
+
+    @pytest.mark.parametrize("name, values", [
+        ("before", ["2030-12-31T23:59:59Z", "2030-12-10T12:00:00Z"]),
+        ("ip", ["203.0.113.0/24", "203.0.113.5"]),
+        ("activity", ["DOWNLOAD,LIST,STAGE", "DOWNLOAD,LIST"]),
+        ("path", ["/users/onno", "/project"]),
+    ])
+    def test_all_shown_in_order(self, name, values):
+        token = _macaroon("iid:xxxxx", *(f"{name}:{value}" for value in values))
+        assert TokenAuth(token).token_properties() == [
+            ("location", "test-macaroon"), ("identifier", "abcdefgh"), ("iid", "xxxxx"),
+            *((name, value) for value in values),
+        ]
+        # The dict of the public API can hold only one.
+        assert TokenAuth(token).view_token()[name] == values[0]
+
+    @pytest.mark.parametrize("offsets", [(7200, -3600), (-3600, 7200), (7200, -3600, 9000)])
+    def test_earliest_expiry_counts(self, offsets):
+        auth = TokenAuth(_macaroon(*map(_before, offsets)))
+        assert auth.expiry_status().startswith("expired 1h")
+        with pytest.raises(AdaTokenExpiredError):
+            auth.validate()
+
+    def test_time_in_a_path_is_not_an_expiry(self):
+        token = _macaroon(_before(7200), "path:/data/before:2020-01-01T00:00:00Z")
+        TokenAuth(token).validate()
+
+    @pytest.mark.parametrize("caveats, allowed", [
+        ([], True),
+        (["activity:LIST,STAGE"], True),
+        (["activity:DOWNLOAD,LIST,STAGE", "activity:LIST,STAGE"], True),
+        (["activity:DOWNLOAD,LIST,STAGE", "activity:DOWNLOAD,LIST"], False),
+        (["activity:DOWNLOAD,LIST", "path:/data/STAGE"], False),
+        (["path:/data/activity:LIST"], True),
+    ])
+    def test_stage_needs_every_activity_caveat(self, caveats, allowed):
+        auth = TokenAuth(_macaroon(_before(7200), *caveats))
+        if allowed:
+            auth.validate(command="stage")
+        else:
+            with pytest.raises(AdaTokenPermissionError, match="STAGE activity"):
+                auth.validate(command="stage")
+
+    @pytest.mark.parametrize("ips, expected", [
+        (["203.0.113.0/24", "203.0.113.5"], "IPv4 (203.0.113.5) matches."),
+        (["203.0.113.0/24", "10.0.0.0/8"], "IPv4 (203.0.113.5) does not match 10.0.0.0/8."),
+        (["10.0.0.0/8", "203.0.113.0/24"], "IPv4 (203.0.113.5) does not match 10.0.0.0/8."),
+        (["10.0.0.0/8", "192.0.2.1"],
+         "IPv4 (203.0.113.5) does not match 10.0.0.0/8 and 192.0.2.1."),
+    ])
+    def test_ip_must_match_every_caveat(self, ips, expected):
+        token = _macaroon(*(f"ip:{ip}" for ip in ips))
+        with patch("ada.auth.get_public_ip", side_effect=lambda v: "203.0.113.5" if v == 4 else None):
+            assert TokenAuth(token).ip_caveat_status() == expected
+
+
 class TestCheckIpCaveat:
     def test_empty_caveat(self):
         assert "empty. Warning" in check_ip_caveat("")
