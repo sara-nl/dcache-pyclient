@@ -191,3 +191,20 @@ class TestBundledConfig:
         assert config.tokenfile is None
         assert config.tokenclient is None
         assert config.netrcfile is None
+        assert config.macaroon_ip is None
+
+
+class TestMacaroonIp:
+    def test_from_config_file(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("ada_macaroon_ip", raising=False)
+        conf = tmp_path / "ada.conf"
+        conf.write_text("macaroon_ip=192.0.2.0/24,2001:db8::/32\n")
+        os.chmod(conf, 0o600)
+        assert load_config(paths=[str(conf)]).macaroon_ip == "192.0.2.0/24,2001:db8::/32"
+
+    def test_env_overrides_file(self, tmp_path, monkeypatch):
+        conf = tmp_path / "ada.conf"
+        conf.write_text("macaroon_ip=192.0.2.0/24\n")
+        os.chmod(conf, 0o600)
+        monkeypatch.setenv("ada_macaroon_ip", "198.51.100.0/24")
+        assert load_config(paths=[str(conf)]).macaroon_ip == "198.51.100.0/24"

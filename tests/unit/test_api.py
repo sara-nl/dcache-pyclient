@@ -43,6 +43,30 @@ class TestNotFound:
         assert exc_info.value.url == url
 
 
+class TestGetTimeout:
+    def _timeouts(self, api, **kwargs):
+        seen = []
+
+        def handler(request):
+            seen.append(request.extensions["timeout"])
+            return httpx.Response(200, json={})
+
+        api._client._transport = httpx.MockTransport(handler)
+        api.get("user", **kwargs)
+        return seen[0]
+
+    def test_default_timeouts(self, api):
+        timeouts = self._timeouts(api)
+        assert timeouts["connect"] == 30.0
+        assert timeouts["read"] == 300.0
+
+    def test_own_timeout(self, api):
+        # Connecting gets half, as httpx tries IPv4 and IPv6 each with the full connect timeout.
+        timeouts = self._timeouts(api, timeout=10)
+        assert timeouts["connect"] == 5
+        assert timeouts["read"] == 10
+
+
 # ---- Is the API address really a dCache REST API? (#100) ----
 
 DOOR = "https://dcache.surf.example"  # e.g. --api without the API's port

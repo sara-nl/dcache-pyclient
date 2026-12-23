@@ -25,15 +25,19 @@ class SystemService:
     def __init__(self, api: DcacheAPI) -> None:
         self._api = api
 
-    def whoami(self) -> UserInfo:
+    def whoami(self, timeout: Optional[float] = None) -> UserInfo:
         """Get how dCache identifies you with the current credentials.
+
+        Args:
+            timeout: Seconds to wait for dCache, instead of the default
+                timeouts.
 
         Returns:
             Your identity, with the status (``"AUTHENTICATED"`` when the
             credentials were accepted), user and group IDs, user name,
             and home and root directory.
         """
-        data = self._api.get("user")
+        data = self._api.get("user", timeout=timeout)
         return UserInfo(
             status=data.get("status", ""),
             uid=data.get("uid"),

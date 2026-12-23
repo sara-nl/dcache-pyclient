@@ -117,7 +117,7 @@ class AuthProvider(ABC):
         the status, even of an expired token.
 
         Returns:
-            E.g. ``"valid, expires in 2h 5m 0s"`` or
+            E.g. ``"not expired, expires in 2h 5m 0s"`` or
             ``"expired 3m 10s ago"``.
 
         Raises:
@@ -570,6 +570,42 @@ No authentication method specified. Use one of:
 See https://sara-nl.github.io/dcache-pyclient/configuration.html"""
 
 
+def bearer_token_from_env(required: bool = False) -> Optional[str]:
+    """Read the token from ``$BEARER_TOKEN``.
+
+    A variable that is set but empty is refused instead of ignored: it
+    usually means that the command that should have set it failed, e.g.
+    ``export BEARER_TOKEN=$(ada-cli getmacaroon ...)``. Falling back to
+    another authentication method could then silently use a token with
+    other permissions.
+
+    Args:
+        required: Whether a missing variable is an error (``--token``).
+
+    Returns:
+        The token, or None if the variable is not set and not required.
+
+    Raises:
+        AdaAuthError: If the variable is set but empty (or only
+            whitespace), or not set while required.
+    """
+    token = os.environ.get("BEARER_TOKEN")
+    if token is None:
+        if required:
+            raise AdaAuthError(
+                "--token was specified, but the $BEARER_TOKEN environment "
+                "variable is not set."
+            )
+        return None
+    if not token.strip():
+        raise AdaAuthError(
+            "$BEARER_TOKEN is set, but empty. Did the command that should "
+            "have set it fail? Set it to a token, or unset it (unset "
+            "BEARER_TOKEN) to use another authentication method."
+        )
+    return token
+
+
 def resolve_auth(
     token: Optional[str] = None,
     tokenfile: Optional[str] = None,
@@ -602,7 +638,8 @@ def resolve_auth(
         The authentication method.
 
     Raises:
-        AdaAuthError: If no authentication method is found.
+        AdaAuthError: If no authentication method is found, or
+            ``$BEARER_TOKEN`` is set but empty.
     """
     igtf = config.igtf if config else True
     hostname = _extract_hostname(config.api) if config and config.api else ""
@@ -623,7 +660,7 @@ def resolve_auth(
         )
 
     # 2. Environment variables
-    if bearer := os.environ.get("BEARER_TOKEN"):
+    if bearer := bearer_token_from_env():
         return TokenAuth(bearer, source="$BEARER_TOKEN")
     if tf := os.environ.get("ada_tokenfile"):
         return TokenFileAuth(tf)
@@ -847,7 +884,7 @@ def decode_macaroon_raw(token: str) -> str:
 
 
 _MACAROON_CAVEAT_PATTERN = re.compile(
-    r"\b(before|activity|path|id|ip|home|root):(.*)"
+    r"\b(before|activity|path|iid|id|ip|home|root|max-upload):(.*)"
 )
 
 # The location and identifier are macaroon header fields, not caveats:
@@ -1044,7 +1081,7 @@ def describe_expiry(exp_unix: Optional[int]) -> str:
             unknown.
 
     Returns:
-        ``"valid, expires in <duration>"``, ``"expired <duration> ago"``,
+        ``"not expired, expires in <duration>"``, ``"expired <duration> ago"``,
         or ``"unknown (no expiration field found)"``.
     """
     if exp_unix is None or not isinstance(exp_unix, (int, float)):
@@ -1053,7 +1090,7 @@ def describe_expiry(exp_unix: Optional[int]) -> str:
     now = int(time.time())
     if now >= exp_unix:
         return f"expired {format_duration(now - exp_unix)} ago"
-    return f"valid, expires in {format_duration(exp_unix - now)}"
+    return f"not expired, expires in {format_duration(exp_unix - now)}"
 
 
 def validate_token(
