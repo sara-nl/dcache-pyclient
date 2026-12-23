@@ -3,7 +3,6 @@ ADA CLI commands
 """
 from __future__ import annotations
 
-import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -12,7 +11,7 @@ from typing import Optional
 
 import httpx
 
-from ada.auth import TokenAuth, TokenFileAuth, is_macaroon, resolve_auth
+from ada.auth import TokenAuth, TokenFileAuth, is_macaroon, resolve_auth, bearer_token_from_env
 from ada.client import AdaClient
 from ada.config import load_config
 from ada.exceptions import (
@@ -616,12 +615,7 @@ def _auth_args(parsed_args) -> dict:
 
     token = None
     if parsed_args.token:
-        token = os.environ.get("BEARER_TOKEN")
-        if not token:
-            raise AdaValidationError(
-                "--token was specified, but the $BEARER_TOKEN environment "
-                "variable is not set."
-            )
+        token = bearer_token_from_env(required=True)
 
     netrc = parsed_args.netrcfile
     if parsed_args.netrc:
