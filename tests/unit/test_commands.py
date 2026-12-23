@@ -9,8 +9,6 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-import pytest
-
 from ada.auth import TokenAuth
 from ada.cli import commands
 from ada.exceptions import AdaAPIError, AdaAuthenticationError, AdaAuthError
