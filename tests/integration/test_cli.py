@@ -253,7 +253,7 @@ class TestClassNamespace:
 
 
         # find label
-        out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"findlabel", os.path.dirname(dcache_file), "test*"], text=True)
+        out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"findlabel", os.path.dirname(dcache_file), "test.*"], text=True)
         assert dcache_file in out
 
         # list label
@@ -298,7 +298,7 @@ class TestClassNamespace:
         assert "Extended attributes set" in out
 
         # find extended attribute
-        out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"findxattr", os.path.dirname(dcache_file), "--al", "attr"], text=True)
+        out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"findxattr", os.path.dirname(dcache_file), "--al", "attr.*"], text=True)
         assert "test1=attribute1" in out
         assert "test2=attribute2" in out
 

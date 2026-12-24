@@ -126,6 +126,23 @@ class TestFind:
 
         assert result == [("/data/a.txt", ["ada-test"])]
 
+    @pytest.mark.parametrize("regex, expected", [
+        ("test", ["test"]),
+        ("test.*", ["test", "testlabel"]),
+        (".*test.*", ["test", "testlabel", "my-test"]),
+        ("^test$", ["test"]),
+        ("test|my", ["test"]),
+    ])
+    def test_regex_must_match_whole_label(self, mock_api, regex, expected):
+        mock_api.get.side_effect = [
+            {"fileType": "DIR"},
+            {"children": [{"fileName": "a.txt", "fileType": "REGULAR",
+                           "labels": ["test", "testlabel", "my-test"]}]},
+        ]
+        svc = LabelService(mock_api)
+
+        assert svc.find("/data", regex=regex) == [("/data/a.txt", expected)]
+
     def test_raises_if_path_is_a_file(self, mock_api):
         mock_api.get.return_value = {"fileType": "REGULAR"}
         svc = LabelService(mock_api)

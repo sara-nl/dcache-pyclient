@@ -224,7 +224,7 @@ class TestClassNamespace:
         assert "testlabel" in out
 
         # find label
-        out = ada_client.find_label(os.path.dirname(dcache_file), "test")
+        out = ada_client.find_label(os.path.dirname(dcache_file), "test.*")
         assert dcache_file in out[0]
 
         # list label
@@ -256,7 +256,7 @@ class TestClassNamespace:
         assert "Extended attributes set" in out
 
         # find extended attribute
-        out = ada_client.find_xattr(os.path.dirname(dcache_file), key="test", regex="attr")
+        out = ada_client.find_xattr(os.path.dirname(dcache_file), key="test", regex="attr.*")
         assert attributes in out[0]
 
         # list extended attribute

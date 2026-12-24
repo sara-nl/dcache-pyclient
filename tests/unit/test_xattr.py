@@ -153,6 +153,30 @@ class TestFind:
 
         assert result == [("/data/a.txt", {"other": "ada-test"})]
 
+    @pytest.mark.parametrize("all_keys", [False, True])
+    @pytest.mark.parametrize("regex, expected", [
+        ("test", ["exact.txt"]),
+        ("test.*", ["exact.txt", "longer.txt"]),
+        ("^test$", ["exact.txt"]),
+    ])
+    def test_regex_must_match_whole_value(self, mock_api, regex, expected, all_keys):
+        mock_api.get.side_effect = [
+            {"fileType": "DIR"},
+            {
+                "children": [
+                    {"fileName": "exact.txt", "fileType": "REGULAR",
+                     "extendedAttributes": {"project": "test"}},
+                    {"fileName": "longer.txt", "fileType": "REGULAR",
+                     "extendedAttributes": {"project": "test_value"}},
+                ]
+            },
+        ]
+        svc = XattrService(mock_api)
+
+        result = svc.find("/data", key="project", regex=regex, all_keys=all_keys)
+
+        assert [path for path, _ in result] == [f"/data/{name}" for name in expected]
+
     def test_raises_if_path_is_a_file(self, mock_api):
         mock_api.get.return_value = {"fileType": "REGULAR"}
         svc = XattrService(mock_api)

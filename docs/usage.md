@@ -159,10 +159,17 @@ You can also search a folder to find files with a certain label.
 ```
 ada-cli findlabel </path/to/dCache/homedir/testdir> testlabel
 ```
-With `findlabel` you can also use regular expressions like:
+This finds only files with exactly the label `testlabel`. With `findlabel` you can also use regular expressions. The
+expression must match the whole label, so use `.*` for "anything". For example, to find labels that start with `test`:
 ```
-ada-cli findlabel </path/to/dCache/homedir/testdir> "^test*"
+ada-cli findlabel </path/to/dCache/homedir/testdir> "test.*"
 ```
+or labels that contain `test` anywhere:
+```
+ada-cli findlabel </path/to/dCache/homedir/testdir> ".*test.*"
+```
+Put the expression in quotes, so the shell doesn't change it.
+
 [!WARNING]  
 Be aware that **labels are not private**:
 every user of the same dCache instance can see a label, together with
@@ -195,9 +202,9 @@ or to search all attribute keys for a matching value:
 ```
 ada-cli findxattr --all </path/to/dCache/homedir/testdir/ test_value
 ```
-Also with `findxattr` regular expressions can be used:
+Also with `findxattr` regular expressions can be used. They must match the whole value:
 ```
-ada-cli findxattr --all </path/to/dCache/homedir/testdir/ "^test*"
+ada-cli findxattr --all </path/to/dCache/homedir/testdir/ "test.*"
 ```
 
 ### Obtaining macaroons
