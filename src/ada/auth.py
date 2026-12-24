@@ -298,7 +298,7 @@ class TokenOidcAgentAuth(TokenAuth):
             ``min_valid_period`` or ``scope``.
 
     Raises:
-        RuntimeError: If ``liboidcagent`` is not installed.
+        AdaAuthError: If ``liboidcagent`` is not installed.
     '''
 
     def __init__(self, client: str,**kwargs):
@@ -307,7 +307,7 @@ class TokenOidcAgentAuth(TokenAuth):
             import liboidcagent as agent
             self.agent = agent
         except ImportError:
-            raise RuntimeError(
+            raise AdaAuthError(
                 "This auth method requires 'liboidcagent'. "
                 "Install it using: pip install 'dcache-pyclient[oidc-agent]'"
             ) from None
