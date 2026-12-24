@@ -7,7 +7,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -217,8 +217,7 @@ def viewtoken(parsed_args) -> None:
 
     with __get_client__(parsed_args) as client:
 
-        decoded = client.view_token()
-        _print_token_properties(decoded)
+        _print_token_properties(client.auth.token_properties())
 
         if not parsed_args.minimal:
             # Source of token
@@ -384,9 +383,9 @@ def revokemacaroon(parsed_args) -> None:
 
     # Check the macaroon before creating the client, which would refuse
     # an expired macaroon as credentials.
-    properties, expires = check_revocable(macaroon)
+    _, expires = check_revocable(macaroon)
     print("Macaroon properties:")
-    _print_token_properties(properties)
+    _print_token_properties(TokenAuth(macaroon).token_properties())
     if expires and expires <= datetime.now(timezone.utc):
         _print_already_expired(expires)
         return
@@ -445,8 +444,8 @@ def _rename_revoked_tokenfile(tokenfile: Path) -> None:
               "tokenfile or authentication method.", file=sys.stderr)
 
 
-def _print_token_properties(properties: dict) -> None:
-    for key, value in properties.items():
+def _print_token_properties(properties: list[tuple[str, Any]]) -> None:
+    for key, value in properties:
         print(f"  {key}: {value}")
 
 
