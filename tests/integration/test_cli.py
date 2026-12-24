@@ -21,23 +21,39 @@ class TestClassSystem:
         assert "usage: ada-cli" in out
 
     def test_viewtoken(self, target_env):
-        """View token"""
+        """View token
+
+        Stops the whole run if the token is unusable, because all other
+        tests would fail too. Anything else is a normal test failure.
+        """
+        hint = (
+            "To create a new tokenfile:\n"
+            " ada-cli --netrc --api " + target_env['api']
+            + " getmacaroon " + target_env['homedir']
+            + " --duration 24h --ip auto"
+            " --permissions DOWNLOAD,UPLOAD,DELETE,MANAGE,LIST,READ_METADATA,UPDATE_METADATA,STAGE"
+            " --output tokenfile " + target_env['tokenfile'] + "\n"
+            "This needs an entry for the API host in ~/.netrc."
+        )
         try:
-            out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"viewtoken"], text=True)
-            assert "Status: not expired" in out
-            assert "accepts the token" in out
-            assert target_env["user"] in out
-            assert target_env["homedir"] in out
-        except:
-            pytest.exit(
-                "No valid tokenfile, create one with:\n"
-                " ada-cli --netrc --api " + target_env['api']
-                + " getmacaroon " + target_env['homedir']
-                + " --duration 24h --ip auto"
-                " --permissions DOWNLOAD,UPLOAD,DELETE,MANAGE,LIST,READ_METADATA,UPDATE_METADATA,STAGE"
-                " --output tokenfile " + target_env['tokenfile'] + "\n"
-                "This needs an entry for the API host in ~/.netrc."
+            out = subprocess.check_output(
+                ["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'], "viewtoken"],
+                stderr=subprocess.PIPE,
+                text=True,
             )
+        except subprocess.CalledProcessError as exc:
+            pytest.exit(f"viewtoken failed:\n{exc.stderr}\n{hint}")
+
+        # Look for what is wrong with the token, not for the absence of
+        # "not expired": a changed output text doesn't make a token invalid.
+        token_problems = ("Status: expired", "refuses the token", "doesn't accept the token")
+        if any(problem in out for problem in token_problems):
+            pytest.exit(f"The token is not usable:\n{out}\n{hint}")
+
+        assert "Status: not expired" in out
+        assert "accepts the token" in out
+        assert target_env["user"] in out
+        assert target_env["homedir"] in out
 
     def test_whoami(self, target_env):
         """Authenticate and get userinfo"""
