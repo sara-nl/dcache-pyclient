@@ -105,6 +105,30 @@ class TestPoolgroupsForPath:
 
         assert result == ["generic_readtapepools", "generic_writetapepools"]
 
+    @pytest.mark.parametrize("storage_class, units, expected", [
+        # The default configuration of dCache only has *@*
+        ("store:group", ["*@*"], ["*@*"]),
+        # What dCache returns for a directory without storage tags
+        ("<Unknown>:<Unknown>", ["*@*"], ["*@*"]),
+        ("store:group", ["*@*", "*@osm"], ["*@osm"]),
+        ("store:group", ["*@*", "*@osm", "store:group@osm"], ["store:group@osm"]),
+        # A wildcard for another HSM doesn't match
+        ("store:group", ["*@enstore", "*@*"], ["*@*"]),
+    ])
+    def test_wildcard_units(self, mock_api, storage_class, units, expected):
+        # Each unit has its own unit group, link and pool group, so the
+        # result shows which units were used: only the most specific one.
+        mock_api.get.side_effect = [
+            {"fileType": "DIR", "storageClass": storage_class, "hsm": "osm"},
+            [{"name": f"group {u}", "units": [u], "links": [f"link {u}"]} for u in units],
+            [{"name": f"link {u}", "poolGroups": [f"pools {u}"]} for u in units],
+        ]
+        svc = SystemService(mock_api)
+
+        result = svc.poolgroups_for_path("/users/homer/disk")
+
+        assert result == [f"pools {u}" for u in expected]
+
     def test_missing_storage_class_raises(self, mock_api):
         mock_api.get.return_value = {"fileType": "DIR"}
         svc = SystemService(mock_api)
