@@ -1521,7 +1521,9 @@ space in bytes.</p>
 <p>Follows the same chain dCache itself uses to pick a pool group
 for a path: storage class + HSM identify a storage unit, which
 belongs to a unit group, which is attached to link(s), which
-are attached to pool group(s).</p>
+are attached to pool group(s). If no unit group has the exact
+storage unit, the wildcard units <code class="docutils literal notranslate"><span class="pre">*&#64;&lt;hsm&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">*&#64;*</span></code> are
+tried, in that order, like dCache does.</p>
 <p>Only directories are accepted. When a file is moved, its storage
 class/HSM is updated to match the new directory, but its data
 stays put in the pool group it was originally written to. So a
