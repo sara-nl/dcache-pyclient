@@ -8,9 +8,12 @@ import re
 import httpx
 import pytest
 
+from ada.api import DcacheAPI
+from ada.auth import TokenAuth
 from ada.cli import app, errors
 from ada.config import AdaConfig
-from ada.exceptions import AdaNotFoundError
+from ada.exceptions import AdaForbiddenError, AdaNotFoundError
+from ada.utils import encode_path
 
 URL = "https://dcache.example.org:3880/api/v1/user"
 
@@ -92,6 +95,23 @@ def test_invalid_regex(run):
     assert code == 1
     assert err.startswith("ERROR: Invalid regular expression 'test('")
     assert "Traceback" not in err
+
+
+@pytest.mark.parametrize("endpoint, shown", [
+    # The dCache path, not the encoded API URL
+    (f"namespace/{encode_path('/groups/my dir')}?children=true&qos=true", "/groups/my dir"),
+    ("bulk-requests/abc123", "https://dcache.example.org:3880/api/v1/bulk-requests/abc123"),
+])
+def test_permission_denied(make_jwt_token, endpoint, shown):
+    base_url = "https://dcache.example.org:3880/api/v1"
+    response = httpx.Response(403, request=httpx.Request("GET", f"{base_url}/{endpoint}"))
+    api = DcacheAPI(base_url, TokenAuth(make_jwt_token()))
+
+    with pytest.raises(AdaForbiddenError) as exc_info:
+        api._handle_response(response)
+    api.close()
+
+    assert errors.describe_error(exc_info.value) == f"Permission denied: {shown}"
 
 
 def test_error_in_debug_mode_shows_traceback(run):
