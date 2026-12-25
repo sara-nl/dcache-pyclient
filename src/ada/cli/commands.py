@@ -651,5 +651,5 @@ def __get_client__(parsed_args, token: Optional[str] = None):
         **auth,
         igtf=igtf,
         verify=(not parsed_args.no_verify),
-        debug=parsed_args.debug,    # TODO: debug option does not work
+        debug=parsed_args.debug,
     )
