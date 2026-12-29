@@ -35,6 +35,7 @@ from ada.auth import (
     get_public_ip,
     is_jwt,
     is_macaroon,
+    log_auth,
     read_token_text,
     resolve_auth,
     validate_token,
@@ -732,3 +733,37 @@ class TestReadTokenText:
         path.chmod(mode)
         with pytest.raises(error):
             TokenFileAuth(str(path))
+
+
+class TestLogAuth:
+    """Which credentials are used, without the credentials themselves (#11)."""
+
+    def _log(self, auth, caplog):
+        caplog.set_level("DEBUG", logger="ada.auth")
+        log_auth(auth)
+        return caplog.messages
+
+    def test_macaroon(self, caplog):
+        token = _macaroon(_before(-7200), "activity:DOWNLOAD,LIST")
+        messages = self._log(TokenAuth(token, source="$BEARER_TOKEN"), caplog)
+        assert messages[0] == "Authentication: token ($BEARER_TOKEN)"
+        assert messages[1].startswith("The token is a macaroon (expired 2h")
+        assert messages[1].endswith("activity: DOWNLOAD,LIST")
+        assert token not in caplog.text
+
+    def test_oidc_token_without_personal_claims(self, make_jwt_token, caplog):
+        token = make_jwt_token(scope="storage.read:/")
+        messages = self._log(TokenAuth(token), caplog)
+        assert "The token is an OIDC token (not expired" in messages[1]
+        assert "scope: storage.read:/" in messages[1]
+        assert "testuser" not in caplog.text
+        assert token not in caplog.text
+
+    def test_netrc(self, tmp_path, caplog):
+        netrc = tmp_path / "netrc"
+        netrc.write_text("default login alice password s3cret\n")
+        netrc.chmod(0o600)
+        assert self._log(NetrcAuth(str(netrc)), caplog) == [f"Authentication: netrc ({netrc})"]
+
+    def test_unknown_token(self, caplog):
+        assert self._log(TokenAuth("not-a-token"), caplog) == ["Authentication: token (direct)"]
