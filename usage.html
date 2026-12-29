@@ -48,7 +48,10 @@
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Usage</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#using-ada-as-a-library">Using ADA as a library</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#using-ada-as-a-cli-tool">Using ADA as a CLI tool</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#using-ada-as-a-cli-tool">Using ADA as a CLI tool</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#when-something-goes-wrong">When something goes wrong</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#basic-examples">Basic examples</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#advanced-examples">Advanced examples</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#set-labels-and-extended-attributes">Set labels and extended attributes</a></li>
@@ -153,7 +156,7 @@ For more information on how to use <code class="docutils literal notranslate"><s
   --no-igtf             Disable IGTF Grid CA certificate verification (only relevant for --proxy/--proxyfile authentication).
   --api API             The dCache API URL to talk to.
   --no-verify           Disable SSL verification. Do not use in production, connection may be insecure!
-  --debug               Run in debug mode (not yet implemented).
+  --debug               Show the requests to the dCache API and the responses, and a traceback if something goes wrong.
   --version             show program&#39;s version number and exit
 </pre></div>
 </div>
@@ -161,6 +164,20 @@ For more information on how to use <code class="docutils literal notranslate"><s
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">&lt;</span><span class="n">command</span><span class="o">&gt;</span> <span class="o">--</span><span class="n">help</span>
 </pre></div>
 </div>
+<section id="when-something-goes-wrong">
+<h3>When something goes wrong<a class="headerlink" href="#when-something-goes-wrong" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">ada-cli</span></code> shows a message that starts with <code class="docutils literal notranslate"><span class="pre">ERROR:</span></code>. To find out more, add <code class="docutils literal notranslate"><span class="pre">--debug</span></code> before the command:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">--</span><span class="n">debug</span> <span class="o">--</span><span class="n">tokenfile</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">token</span><span class="o">&gt;</span> <span class="o">--</span><span class="n">api</span> <span class="o">&lt;</span><span class="n">URL</span><span class="o">&gt;</span> <span class="n">whoami</span>
+</pre></div>
+</div>
+<p>This shows the requests to the dCache API and the responses, and a traceback if there is an error. You can also use it
+when nothing is wrong, to see what ADA does. The debug output goes to stderr, so it doesn’t mix with the normal output
+when you redirect that to a file.</p>
+<p>ADA hides tokens and passwords in the debug output, but it does contain things like file names and your username. Check
+it before you share it, e.g. with your helpdesk.</p>
+<p>The exit code of <code class="docutils literal notranslate"><span class="pre">ada-cli</span></code> is 0 if all went well, 1 for an error, 2 for a mistake in the command line, and 130 if you
+stopped it with Ctrl-C.</p>
+</section>
 </section>
 <section id="basic-examples">
 <h2>Basic examples<a class="headerlink" href="#basic-examples" title="Link to this heading"></a></h2>
