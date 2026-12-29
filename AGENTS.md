@@ -117,9 +117,6 @@ python scripts/check_docs_only.py main    # for docs-only changes: proves no cod
 
 ## Conventions
 
-- **Line endings:** some files use CRLF (several modules in
-  `src/ada/services/`). Keep each file's existing line endings; don't
-  convert them as a side effect of an edit.
 - **Errors:** raise a subclass of `AdaError` from `exceptions.py`, not a
   bare exception. Write the message for the user (see
   [Philosophy](#philosophy)).

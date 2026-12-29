@@ -1,0 +1,3 @@
+# Store text files with LF, whatever editor or platform they come from.
+* text=auto eol=lf
+*.bat text eol=crlf
