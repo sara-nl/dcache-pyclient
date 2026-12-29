@@ -195,6 +195,13 @@
 <li class="toctree-l2"><a class="reference internal" href="#module-ada.exceptions">ada.exceptions module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaError"><code class="docutils literal notranslate"><span class="pre">AdaError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaConfigError"><code class="docutils literal notranslate"><span class="pre">AdaConfigError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaAPIAddressError"><code class="docutils literal notranslate"><span class="pre">AdaAPIAddressError</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#ada.exceptions.AdaAPIAddressError.api"><code class="docutils literal notranslate"><span class="pre">AdaAPIAddressError.api</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.exceptions.AdaAPIAddressError.status_code"><code class="docutils literal notranslate"><span class="pre">AdaAPIAddressError.status_code</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.exceptions.AdaAPIAddressError.server"><code class="docutils literal notranslate"><span class="pre">AdaAPIAddressError.server</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.exceptions.AdaAPIAddressError.suggested_api"><code class="docutils literal notranslate"><span class="pre">AdaAPIAddressError.suggested_api</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaSecurityError"><code class="docutils literal notranslate"><span class="pre">AdaSecurityError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaAuthError"><code class="docutils literal notranslate"><span class="pre">AdaAuthError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaTokenExpiredError"><code class="docutils literal notranslate"><span class="pre">AdaTokenExpiredError</span></code></a><ul>
@@ -3184,8 +3191,10 @@ files, and not used.</p>
 <dt class="sig sig-object py" id="ada.config.AdaConfig.validate">
 <span class="sig-name descname"><span class="pre">validate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.config.AdaConfig.validate" title="Link to this definition"></a></dt>
 <dd><p>Check the configuration, and remove a trailing <code class="docutils literal notranslate"><span class="pre">/</span></code> from the API URL.</p>
-<p>Logs a warning if the API URL does not end with <code class="docutils literal notranslate"><span class="pre">/api/v1</span></code> or
-<code class="docutils literal notranslate"><span class="pre">/api/v2</span></code>.</p>
+<p>An API URL that doesn’t end with <code class="docutils literal notranslate"><span class="pre">/api/v1</span></code> or <code class="docutils literal notranslate"><span class="pre">/api/v2</span></code> is
+accepted, e.g. for a REST API behind a proxy; if dCache then
+answers with 403 or 404, DcacheAPI explains that the address is
+probably wrong.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If the API URL is set but does not start with
@@ -3233,6 +3242,7 @@ defaults.</p>
 ADA errors at once, or only specific ones:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>AdaError
 ├── AdaConfigError
+│   └── AdaAPIAddressError
 ├── AdaSecurityError
 ├── AdaAuthError
 │   ├── AdaTokenExpiredError
@@ -3274,6 +3284,42 @@ means dCache rejected them.</p>
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.exceptions.</span></span><span class="sig-name descname"><span class="pre">AdaConfigError</span></span><a class="headerlink" href="#ada.exceptions.AdaConfigError" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#ada.exceptions.AdaError" title="ada.exceptions.AdaError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaError</span></code></a></p>
 <p>The configuration is invalid, e.g. an API URL without <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="ada.exceptions.AdaAPIAddressError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.exceptions.</span></span><span class="sig-name descname"><span class="pre">AdaAPIAddressError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">api</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status_code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">server</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">suggested_api</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.exceptions.AdaAPIAddressError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaConfigError</span></code></a></p>
+<p>The API address doesn’t seem to point to a dCache REST API, e.g.
+because the port is missing, so it points to a WebDAV door or a web
+server instead.</p>
+<dl class="field-list simple">
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ada.exceptions.AdaAPIAddressError.api">
+<span class="sig-name descname"><span class="pre">api</span></span><a class="headerlink" href="#ada.exceptions.AdaAPIAddressError.api" title="Link to this definition"></a></dt>
+<dd><p>The API address that was used.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ada.exceptions.AdaAPIAddressError.status_code">
+<span class="sig-name descname"><span class="pre">status_code</span></span><a class="headerlink" href="#ada.exceptions.AdaAPIAddressError.status_code" title="Link to this definition"></a></dt>
+<dd><p>The HTTP status code the server answered with.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ada.exceptions.AdaAPIAddressError.server">
+<span class="sig-name descname"><span class="pre">server</span></span><a class="headerlink" href="#ada.exceptions.AdaAPIAddressError.server" title="Link to this definition"></a></dt>
+<dd><p>The server’s <code class="docutils literal notranslate"><span class="pre">Server</span></code> header; empty if it sent none.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ada.exceptions.AdaAPIAddressError.suggested_api">
+<span class="sig-name descname"><span class="pre">suggested_api</span></span><a class="headerlink" href="#ada.exceptions.AdaAPIAddressError.suggested_api" title="Link to this definition"></a></dt>
+<dd><p>The REST API address that the dCache instance
+itself publishes, if it could be found; empty otherwise.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py exception">
