@@ -11,7 +11,7 @@ import pytest
 from ada.api import DcacheAPI
 from ada.auth import TokenAuth
 from ada.cli import app, errors
-from ada.config import AdaConfig
+from ada.config import AdaConfig, load_config
 from ada.exceptions import AdaForbiddenError, AdaNotFoundError
 from ada.utils import encode_path
 
@@ -154,6 +154,18 @@ def test_debug_in_config(run, monkeypatch):
     monkeypatch.setattr(errors, "load_config", lambda: AdaConfig(debug=True))
 
     assert f"DEBUG: GET {URL}" in run(_successful)[2]
+
+
+def test_insecure_config_file(run, monkeypatch, tmp_path):
+    # main() reads the config before it runs the command.
+    conf = tmp_path / "ada.conf"
+    conf.write_text("debug=true\n")
+    conf.chmod(0o666)
+    monkeypatch.setattr(errors, "load_config", lambda: load_config([str(conf)]))
+    code, out, err = run(lambda args: load_config([str(conf)]))
+    assert code == 1
+    assert "Traceback" not in err
+    assert err.count("is world writable. Fix with: chmod o-w") == 1
 
 
 def test_ctrl_c(run):

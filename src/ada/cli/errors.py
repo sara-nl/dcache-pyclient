@@ -57,15 +57,16 @@ class _DebugFormatter(logging.Formatter):
 def debug_in_config() -> bool:
     """Whether debug is on in a config file or ``$ada_debug``.
 
-    Warnings about config files are left to the command itself, which
-    reads them again; otherwise the user would see them twice.
+    Warnings and errors about config files are left to the command itself,
+    which reads them again; otherwise the user would see them twice, or
+    get a traceback.
     """
     config_logger = logging.getLogger("ada.config")
     was_disabled = config_logger.disabled
     config_logger.disabled = True
     try:
         return load_config().debug
-    except OSError:
+    except (AdaError, OSError):
         return False
     finally:
         config_logger.disabled = was_disabled
