@@ -8,6 +8,7 @@ ADA errors at once, or only specific ones::
     │   └── AdaAPIAddressError
     ├── AdaSecurityError
     ├── AdaAuthError
+    │   ├── AdaNoAuthMethodError
     │   ├── AdaTokenExpiredError
     │   └── AdaTokenPermissionError
     ├── AdaAuthenticationError
@@ -85,6 +86,10 @@ class AdaSecurityError(AdaError):
 class AdaAuthError(AdaError):
     """The credentials can't be used: none were found, a file is missing,
     or a token can't be decoded."""
+
+
+class AdaNoAuthMethodError(AdaAuthError):
+    """No authentication method was specified anywhere."""
 
 
 class AdaTokenExpiredError(AdaAuthError):

@@ -36,7 +36,7 @@ This will show the currently supported ADA commands:
     unstage             Unstage/unpin file so dCache may purge its online replica.
     upload              Upload a local file to dCache.
     download            Download a file from dCache.
-    viewtoken           Decode and show the properties of the current token.
+    viewtoken           Decode and show the properties of a token.
     getmacaroon         Obtain a macaroon: a token to share data or delegate access.
     revokemacaroon      Revoke a macaroon, so that dCache refuses it from now on.
     setxattr            Set extended attributes on a file.
@@ -94,10 +94,26 @@ stopped it with Ctrl-C.
 ## Basic examples
 In the examples below we assume you have a valid tokenfile. You can check if that is the case with:
 ```
-ada-cli --tokenfile </path/to/token> viewtoken
+ada-cli viewtoken </path/to/token>
 ```
-This also works for an expired token. Add `--api <URL>` to check whether
-dCache accepts the token too, if `api` is not in your configuration.
+This also works for an expired token. Add `--api <URL>` (before
+`viewtoken`) to check whether dCache accepts the token too, if `api` is
+not in your configuration.
+
+The file can be:
+
+- an rclone config file with a `bearer_token` line, such as the
+  tokenfiles that `ada-cli getmacaroon` makes;
+- a text file with nothing but the token in it;
+- a text file with a link that contains the token
+  (`https://...?authz=...`).
+
+Other users of the system must not be able to read or change the file:
+ADA refuses such a file, and tells you how to fix it with `chmod`. Use
+`ada-cli viewtoken -` to paste the token, or to read it from a
+pipe. ADA doesn't accept the token itself as an argument, to keep it out
+of your shell history. Without a file, `viewtoken` shows the token you
+authenticate with (`--tokenfile`, `--token`, or your configuration).
 
 Now let's try to authenticate to the dCache API with this tokenfile:
 ```
@@ -321,13 +337,16 @@ you so.
 
 Which macaroon is revoked:
 
-- `revokemacaroon FILE`: the macaroon in `FILE`, a tokenfile (e.g. from
-  `getmacaroon --output tokenfile`), or a file with only the macaroon or
-  a link with it.
+- `revokemacaroon FILE`: the macaroon in `FILE`, which can be:
+  - an rclone config file with a `bearer_token` line, such as the
+    tokenfiles that `ada-cli getmacaroon` makes;
+  - a text file with nothing but the macaroon in it;
+  - a text file with a link that contains the macaroon
+    (`https://...?authz=...`).
 - `revokemacaroon -`: the macaroon read from stdin. You can paste the
-  macaroon, a link with it, or a tokenfile, then press Ctrl-D. ADA
-  doesn't accept the macaroon itself as an argument, to keep it out of
-  your shell history.
+  macaroon, a link that contains it, or the content of a tokenfile, then
+  press Ctrl-D. ADA doesn't accept the macaroon itself as an argument, to
+  keep it out of your shell history.
 - `revokemacaroon` without a file: the macaroon you authenticate with
   (`--tokenfile`, `--token`, or your configuration).
 

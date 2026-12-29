@@ -885,7 +885,7 @@ class TestReadMacaroonText:
         ("", "empty"),
         ("  \n\n", "empty"),
         ("[share]\nbearer_token =\n", "bearer_token in the tokenfile is empty"),
-        (f"{DOOR}{PATH}?other=1", "no macaroon"),
+        (f"{DOOR}{PATH}?other=1", "no token"),
     ])
     def test_invalid(self, text, message):
         with pytest.raises(AdaValidationError, match=message):
@@ -1186,6 +1186,19 @@ class TestRevokemacaroonCommand:
     def test_missing_file(self, tmp_path, revoke_env):
         with pytest.raises(AdaPathError, match="does not exist"):
             commands.revokemacaroon(_revoke_args(file=str(tmp_path / "nope.conf")))
+
+    def test_file_without_macaroon(self, tmp_path, revoke_env):
+        path = tmp_path / "README.md"
+        path.write_text("# Title\n")
+        with pytest.raises(AdaValidationError, match="No macaroon found in file .*README.md'"):
+            commands.revokemacaroon(_revoke_args(file=str(path)))
+        revoke_env.get_client.assert_not_called()
+
+    def test_file_with_oidc_token(self, tmp_path, revoke_env):
+        path = _tokenfile(tmp_path, OIDC_TOKEN)
+        with pytest.raises(AdaValidationError, match="OIDC"):
+            commands.revokemacaroon(_revoke_args(file=str(path)))
+        revoke_env.get_client.assert_not_called()
 
     def test_stdin_link(self, tmp_path, revoke_env, monkeypatch):
         import io

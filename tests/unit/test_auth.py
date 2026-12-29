@@ -11,11 +11,17 @@ import httpx
 import pytest
 
 from ada.config import AdaConfig
-from ada.exceptions import AdaAuthError, AdaTokenExpiredError, AdaTokenPermissionError
+from ada.exceptions import (
+    AdaAuthError,
+    AdaSecurityError,
+    AdaTokenExpiredError,
+    AdaTokenPermissionError,
+)
 from ada.auth import (
     AuthProvider,
     NetrcAuth,
     TokenAuth,
+    TokenFileAuth,
     bearer_token_from_env,
     check_ip_caveat,
     decode_jwt,
@@ -607,3 +613,30 @@ class TestEmptyBearerToken:
         monkeypatch.delenv("BEARER_TOKEN", raising=False)
         with pytest.raises(AdaAuthError, match=r"--token was specified, but .* is not set"):
             bearer_token_from_env(required=True)
+
+
+class TestTokenFileAuthChecks:
+    """What ADA checks before it uses a tokenfile (#103)."""
+
+    @pytest.mark.parametrize("mode", [0o600, 0o644])
+    @pytest.mark.parametrize("content", [b"# Title\n\nSome text.\n", b"\xff\xfe\x00"])
+    def test_file_without_token(self, tmp_path, content, mode):
+        # Such a file may be readable by others: don't advise a chmod.
+        path = tmp_path / "README.md"
+        path.write_bytes(content)
+        path.chmod(mode)
+        with pytest.raises(AdaAuthError, match="No token found in file '.*README.md'"):
+            TokenFileAuth(str(path))
+
+    @pytest.mark.parametrize("mode", [0o604, 0o602])
+    @pytest.mark.parametrize("template", ["{}\n", "[x]\nbearer_token = {}\n"])
+    def test_token_that_others_can_read_or_change(self, tmp_path, make_jwt_token, template, mode):
+        path = tmp_path / "token.conf"
+        path.write_text(template.format(make_jwt_token()))
+        path.chmod(mode)
+        with pytest.raises(AdaSecurityError, match="Fix with: chmod"):
+            TokenFileAuth(str(path))
+
+    def test_missing_file(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="does not exist"):
+            TokenFileAuth(str(tmp_path / "nope.conf"))

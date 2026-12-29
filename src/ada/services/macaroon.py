@@ -1052,6 +1052,8 @@ def log_macaroon(result: MacaroonResult, logfile: Optional[str] = None) -> Path:
 def read_macaroon_text(text: str) -> tuple[str, Optional[str]]:
     """Find a macaroon in a tokenfile, a link or a bare macaroon.
 
+    Also finds an OIDC token: the kind of token is not checked.
+
     Args:
         text: The content of a tokenfile (rclone config format, with a
             ``bearer_token`` line and optionally a ``url`` line), a link
@@ -1077,13 +1079,13 @@ def read_macaroon_text(text: str) -> tuple[str, Optional[str]]:
                 raise AdaValidationError("The bearer_token in the tokenfile is empty.")
             return value.strip(), door
     if not lines:
-        raise AdaValidationError("No macaroon found: the input is empty.")
+        raise AdaValidationError("No token found: the input is empty.")
     first = lines[0]
     if "://" in first:
         parts = urlsplit(first)
         tokens = parse_qs(parts.query).get("authz")
         if not tokens:
-            raise AdaValidationError("The link has no macaroon (no '?authz=...').")
+            raise AdaValidationError("The link has no token (no '?authz=...').")
         return tokens[0].strip(), f"{parts.scheme}://{parts.netloc}"
     return first, door
 

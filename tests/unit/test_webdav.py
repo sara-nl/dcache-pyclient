@@ -138,9 +138,10 @@ class TestDoorFromDoorsApi:
 
 
 class TestDiscoverWebdavDoor:
-    def test_tokenfile_takes_priority(self, tmp_path):
+    def test_tokenfile_takes_priority(self, tmp_path, make_jwt_token):
         tokenfile = tmp_path / "rclone.conf"
-        tokenfile.write_text("bearer_token = abc\nurl = https://from-tokenfile.example.org\n")
+        tokenfile.write_text(
+            f"bearer_token = {make_jwt_token()}\nurl = https://from-tokenfile.example.org\n")
         tokenfile.chmod(0o600)
         auth = TokenFileAuth(str(tokenfile))
         api = FakeApi(

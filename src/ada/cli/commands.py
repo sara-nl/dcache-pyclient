@@ -3,6 +3,7 @@ ADA CLI commands
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -11,13 +12,22 @@ from typing import Any, Optional
 
 import httpx
 
-from ada.auth import TokenAuth, TokenFileAuth, is_macaroon, resolve_auth, bearer_token_from_env
+from ada.auth import (
+    TokenAuth,
+    TokenFileAuth,
+    bearer_token_from_env,
+    is_jwt,
+    is_macaroon,
+    no_token_message,
+    resolve_auth,
+)
 from ada.client import AdaClient
 from ada.config import load_config
 from ada.exceptions import (
     AdaAPIError,
     AdaAuthenticationError,
     AdaError,
+    AdaNoAuthMethodError,
     AdaNotFoundError,
     AdaPathError,
     AdaValidationError,
@@ -33,6 +43,8 @@ from ada.services.macaroon import (
     rename_revoked_tokenfile,
     write_tokenfile,
 )
+from ada.utils import check_file_permissions
+from ada.cli.errors import hide_credentials
 from ada.cli.formatters import format_longlist, format_quota, format_space, format_space_groups, format_stat
 
 
@@ -203,8 +215,17 @@ def download(parsed_args) -> None:
                 print("Checksum verified.")
 
 
+_GIVE_TOKENFILE = (
+    "Give the name of the tokenfile, e.g.: ada-cli viewtoken tokenfile.conf\n"
+    "Or use 'ada-cli viewtoken -' to paste the token."
+)
+
+
 def viewtoken(parsed_args) -> None:
-    """Decode and display the properties of the current token.
+    """Decode and display the properties of a token.
+
+    The token comes from a file, from stdin, or is the one you
+    authenticate with.
 
     Purely for inspection: an expired token is shown as such, but
     doesn't turn into an error, since viewing a token's properties
@@ -217,7 +238,28 @@ def viewtoken(parsed_args) -> None:
 
     # Don't create a client yet: it would refuse an expired token.
     config = load_config()
-    auth = resolve_auth(**_auth_args(parsed_args), config=config)
+    token = None
+    if parsed_args.file:
+        if _has_auth_option(parsed_args):
+            raise AdaValidationError(
+                "Give either the file with the token to view, or an "
+                "authentication option such as --tokenfile, not both."
+            )
+        token, _, path = _read_token_argument(parsed_args.file, "token")
+        # Only now: a file without a token may be readable by others.
+        if path:
+            check_file_permissions(str(path))
+        auth = TokenAuth(token, source=f"file: {path}" if path else "stdin")
+    else:
+        try:
+            auth = resolve_auth(**_auth_args(parsed_args), config=config)
+        except AdaNoAuthMethodError:
+            raise AdaValidationError(f"No token to view. {_GIVE_TOKENFILE}") from None
+        if not isinstance(auth, TokenAuth):
+            raise AdaValidationError(
+                f"You are authenticating with {auth.describe()}, not with a "
+                f"token. {_GIVE_TOKENFILE}"
+            )
 
     _print_token_properties(auth.token_properties())
     if parsed_args.minimal:
@@ -243,7 +285,7 @@ def viewtoken(parsed_args) -> None:
         return
     api = parsed_args.api or config.api
     if api:
-        print(f"dCache ({api}): {_dcache_token_status(parsed_args)}")
+        print(f"dCache ({api}): {_dcache_token_status(parsed_args, token)}")
     else:
         print("dCache: not checked, because no API address is specified. "
               "Use --api URL to check whether dCache accepts the token.")
@@ -253,10 +295,15 @@ def viewtoken(parsed_args) -> None:
 _TOKEN_CHECK_TIMEOUT = 10
 
 
-def _dcache_token_status(parsed_args) -> str:
-    """Ask dCache whether it accepts the token."""
+def _dcache_token_status(parsed_args, token: Optional[str] = None) -> str:
+    """Ask dCache whether it accepts the token.
+
+    Args:
+        parsed_args: The parsed command line.
+        token: The token; by default, the one the user authenticates with.
+    """
     try:
-        with __get_client__(parsed_args) as client:
+        with __get_client__(parsed_args, token=token) as client:
             info = client.whoami(timeout=_TOKEN_CHECK_TIMEOUT)
     except AdaAuthenticationError as exc:
         return f"refuses the token: {exc.reason or exc}"
@@ -353,26 +400,13 @@ def revokemacaroon(parsed_args) -> None:
     A tokenfile with the revoked macaroon is renamed to ``<name>.revoked``.
     """
     source = parsed_args.file
-    explicit_auth = any((
-        parsed_args.tokenfile, parsed_args.tokenclient, parsed_args.token,
-        parsed_args.netrcfile, parsed_args.netrc, parsed_args.proxyfile, parsed_args.proxy,
-    ))
+    explicit_auth = _has_auth_option(parsed_args)
     door = None
     tokenfile: Optional[Path] = None
     from_bearer_env = False
 
     if source:
-        if source == "-":
-            if sys.stdin.isatty():
-                print("Paste the macaroon, a link with it, or a tokenfile, "
-                      "then press Ctrl-D.", file=sys.stderr)
-            text = sys.stdin.read()
-        else:
-            tokenfile = Path(source).expanduser()
-            if not tokenfile.is_file():
-                raise AdaPathError(f"File '{tokenfile}' does not exist.")
-            text = tokenfile.read_text(encoding="utf-8")
-        macaroon, door = read_macaroon_text(text)
+        macaroon, door, tokenfile = _read_token_argument(source, "macaroon")
     else:
         if parsed_args.tokenclient or parsed_args.netrcfile or parsed_args.netrc \
                 or parsed_args.proxyfile or parsed_args.proxy:
@@ -617,6 +651,67 @@ def quota(parsed_args) -> None:
             return
         for line in format_quota(quotas):
             print(line)
+
+
+def _read_token_argument(
+    source: str, kind: str
+) -> tuple[str, Optional[str], Optional[Path]]:
+    """Read a token from a FILE argument.
+
+    The kind of token is not checked: it may be an OIDC token, even if
+    ``kind`` is ``"macaroon"``.
+
+    Args:
+        source: The file name, or ``-`` for stdin.
+        kind: What to call the token, e.g. ``"macaroon"``.
+
+    Returns:
+        The token, the WebDAV door if the text has one, and the path of
+        the file (None for stdin).
+    """
+    text, path = _read_file_or_stdin(source, kind)
+    token, door = read_macaroon_text(text)
+    if not (is_jwt(token) or is_macaroon(token)):
+        where = f"file '{path}'" if path else "the input"
+        raise AdaValidationError(no_token_message(where, kind))
+    return token, door, path
+
+
+def _read_file_or_stdin(source: str, kind: str) -> tuple[str, Optional[Path]]:
+    """Read the text for :func:`_read_token_argument`."""
+    if source == "-":
+        if sys.stdin.isatty():
+            print(f"Paste the {kind}, a link that contains it, or the content "
+                  "of a tokenfile, then press Ctrl-D.", file=sys.stderr)
+        return sys.stdin.read(), None
+
+    path = Path(source).expanduser()
+    # Not path.is_file(), which fails if the name is too long.
+    if not os.path.isfile(path):
+        if hide_credentials(source) != source:
+            # Don't repeat it: error messages end up in tickets.
+            raise AdaValidationError(
+                f"Give a file with the {kind}, not the {kind} itself: on the "
+                "command line, it ends up in your shell history, and other "
+                "users of this system may see it. Use '-' to paste it."
+            )
+        if os.path.isdir(path):
+            raise AdaPathError(f"'{path}' is a directory, not a file.")
+        raise AdaPathError(f"File '{path}' does not exist.")
+    try:
+        return path.read_text(encoding="utf-8"), path
+    except UnicodeDecodeError:
+        raise AdaValidationError(
+            f"File '{path}' is not a text file, so it can't contain a {kind}."
+        ) from None
+
+
+def _has_auth_option(parsed_args) -> bool:
+    """Whether an authentication option was given on the command line."""
+    return any((
+        parsed_args.tokenfile, parsed_args.tokenclient, parsed_args.token,
+        parsed_args.netrcfile, parsed_args.netrc, parsed_args.proxyfile, parsed_args.proxy,
+    ))
 
 
 def _auth_args(parsed_args) -> dict:
