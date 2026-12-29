@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+from urllib.parse import unquote
+
+import httpx
 import pytest
 
-from ada.exceptions import AdaNotFoundError, AdaPathError, AdaValidationError
+from ada.exceptions import (
+    AdaAuthenticationError,
+    AdaForbiddenError,
+    AdaNotFoundError,
+    AdaPathError,
+    AdaValidationError,
+)
 from ada.models import FileType
 from ada.services.namespace import NamespaceService
 
@@ -72,6 +81,47 @@ class TestMkdir:
         svc = NamespaceService(mock_api)
         with pytest.raises(AdaValidationError, match="Maximum number"):
             svc.mkdir("/a/b/c", recursive=True, _depth=11)
+
+    def test_mkdir_missing_parent(self, mock_api):
+        mock_api.get.side_effect = AdaNotFoundError("not found")
+        svc = NamespaceService(mock_api)
+        with pytest.raises(AdaPathError, match="'/data/missing' does not exist"):
+            svc.mkdir("/data/missing/newdir")
+        mock_api.post.assert_not_called()
+
+    def test_mkdir_recursive_creates_missing_parents(self, mock_api):
+        existing = {"/", "/data"}
+
+        def get(endpoint):
+            if unquote(endpoint[len("namespace/"):]) not in existing:
+                raise AdaNotFoundError("not found")
+            return {"fileType": "DIR"}
+
+        mock_api.get.side_effect = get
+        mock_api.post.side_effect = lambda endpoint, json: existing.add(
+            f"{unquote(endpoint[len('namespace/'):])}/{json['name']}")
+        svc = NamespaceService(mock_api)
+        assert svc.mkdir("/data/a/b", recursive=True) == "created"
+        assert existing == {"/", "/data", "/data/a", "/data/a/b"}
+
+    @pytest.mark.parametrize("recursive", [False, True])
+    @pytest.mark.parametrize("before", [
+        [],  # the check of the directory itself fails
+        [AdaNotFoundError("not found")],  # the check of its parent fails
+    ])
+    @pytest.mark.parametrize("error", [
+        AdaAuthenticationError("dCache rejected the credentials"),
+        AdaForbiddenError("no access"),
+        httpx.ConnectError("Connection refused"),
+    ])
+    def test_mkdir_passes_on_other_errors(self, mock_api, error, before, recursive):
+        # Issue #136: don't report these as a missing parent directory.
+        mock_api.get.side_effect = [*before, error]
+        svc = NamespaceService(mock_api)
+        with pytest.raises(type(error)) as exc_info:
+            svc.mkdir("/data/dir/newdir", recursive=recursive)
+        assert exc_info.value is error
+        mock_api.post.assert_not_called()
 
 
 class TestMv:
