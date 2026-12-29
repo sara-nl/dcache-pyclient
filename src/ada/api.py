@@ -503,8 +503,9 @@ class DcacheAPI:
                 url=str(response.url),
             )
         if status == 403:
+            path = self._namespace_path(response.url)
             raise AdaForbiddenError(
-                f"Forbidden: {response.url}",
+                f"Permission denied: {path if path is not None else response.url}",
                 response_body=response.text,
             )
         if status == 422:
