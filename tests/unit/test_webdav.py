@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import socket
+import threading
+
 import httpx
 import pytest
 
+from ada import webdav
 from ada.auth import NetrcAuth, TokenAuth, TokenFileAuth
 from ada.exceptions import AdaAPIError, AdaTransferError
 from ada.webdav import (
@@ -317,6 +321,115 @@ class TestWebdavClientDownload:
         client = _client_with_transport(handler)
         with pytest.raises(AdaTransferError, match="insecure redirect"):
             client.download("/pnfs/data/file.txt", str(local))
+
+
+# ---- Timeouts and dead connections ----
+
+
+class TestTimeouts:
+    @pytest.mark.parametrize("size, minutes", [(0, 10), (5e9, 11), (100e9, 30)])
+    def test_large_uploads_get_more_time_for_the_answer(self, size, minutes):
+        timeout = webdav._upload_timeout(size)
+        assert timeout.read == pytest.approx(minutes * 60)
+        assert timeout.write == 30
+
+    @pytest.mark.parametrize("method, read", [("upload", 600), ("download", 300)])
+    def test_requests_have_timeouts(self, tmp_path, method, read):
+        client = WebdavClient(door="https://door.example.org", auth=TokenAuth("tok"))
+        timeouts = []
+
+        def handler(request):
+            timeouts.append(request.extensions["timeout"])
+            return _done(request)
+
+        client._client._transport = httpx.MockTransport(handler)
+        _transfer(client, method, tmp_path)
+        assert timeouts[0]["read"] == pytest.approx(read, abs=1)
+        assert timeouts[0]["write"] == timeouts[0]["connect"] == 30
+
+    @pytest.mark.parametrize("error, message", [
+        (httpx.WriteTimeout("timed out"), "no data could be sent for 30 seconds"),
+        (httpx.ReadTimeout("timed out"), "no answer from dCache within 10 minutes.*may have arrived"),
+        (httpx.ReadError("[Errno 110] Connection timed out"), "connection was lost.*may have arrived"),
+    ])
+    def test_upload_error(self, tmp_path, error, message):
+        def handler(request):
+            raise error
+
+        with pytest.raises(AdaTransferError, match=message) as exc_info:
+            _transfer(_client_with_transport(handler), "upload", tmp_path)
+        advised = "ada-cli upload --verify-checksum" in str(exc_info.value)
+        assert advised is not isinstance(error, httpx.WriteTimeout)
+
+    @pytest.mark.parametrize("error, message", [
+        (httpx.ReadTimeout("timed out"), "no data arrived for 5 minutes"),
+        (httpx.ReadError("[Errno 110] Connection timed out"), "connection was lost"),
+    ])
+    @pytest.mark.parametrize("data_received", [False, True])
+    def test_download_error(self, tmp_path, error, message, data_received):
+        def content():
+            yield b"first part"
+            raise error
+
+        def handler(request):
+            if data_received:
+                return httpx.Response(200, content=content())
+            raise error
+
+        with pytest.raises(AdaTransferError, match=message) as exc_info:
+            _transfer(_client_with_transport(handler), "download", tmp_path)
+        assert ("is incomplete" in str(exc_info.value)) is data_received
+
+    def test_connect_error_is_passed_on(self, tmp_path):
+        def handler(request):
+            raise httpx.ConnectError("refused")
+
+        with pytest.raises(httpx.ConnectError):
+            _transfer(_client_with_transport(handler), "upload", tmp_path)
+
+    def test_silent_server(self, tmp_path, monkeypatch):
+        """With a real connection: the server takes the file but never answers."""
+        monkeypatch.setattr(webdav, "getproxies", dict)
+        monkeypatch.setattr(webdav, "UPLOAD_ANSWER_TIMEOUT", 0.3)
+        done = threading.Event()
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            def accept():
+                connection, _ = server.accept()
+                with connection:
+                    connection.recv(65536)
+                    done.wait(10)
+
+            thread = threading.Thread(target=accept)
+            thread.start()
+            client = WebdavClient(
+                door=f"http://127.0.0.1:{server.getsockname()[1]}", auth=TokenAuth("tok"))
+            try:
+                with pytest.raises(AdaTransferError, match="no answer from dCache"):
+                    _transfer(client, "upload", tmp_path)
+            finally:
+                done.set()
+                thread.join()
+                client.close()
+
+
+class TestKeepalive:
+    def test_options_are_accepted_by_the_system(self):
+        with socket.socket() as sock:
+            for option in webdav._keepalive_options():
+                sock.setsockopt(*option)
+            assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) != 0
+
+    def test_used_with_tls_settings(self, monkeypatch):
+        monkeypatch.setattr(webdav, "getproxies", dict)
+        seen = {}
+        monkeypatch.setattr(httpx, "HTTPTransport", lambda **kwargs: seen.update(kwargs))
+        webdav._transport_kwargs({"verify": False})
+        assert seen == {"verify": False, "socket_options": webdav._keepalive_options()}
+
+    def test_proxy_from_environment_still_works(self, monkeypatch):
+        # httpx ignores the proxy settings when it gets its own transport
+        monkeypatch.setattr(webdav, "getproxies", lambda: {"https": "http://proxy.example.org"})
+        assert webdav._transport_kwargs({"verify": False}) == {"verify": False}
 
 
 # ---- Credentials only to the door ----

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from ada.exceptions import AdaConfigError, AdaSecurityError
+from ada.exceptions import AdaConfigError
 from ada.utils import check_config_permissions
 
 logger = logging.getLogger("ada.config")
@@ -60,8 +60,10 @@ class AdaConfig:
     def validate(self) -> None:
         """Check the configuration, and remove a trailing ``/`` from the API URL.
 
-        Logs a warning if the API URL does not end with ``/api/v1`` or
-        ``/api/v2``.
+        An API URL that doesn't end with ``/api/v1`` or ``/api/v2`` is
+        accepted, e.g. for a REST API behind a proxy; if dCache then
+        answers with 403 or 404, DcacheAPI explains that the address is
+        probably wrong.
 
         Raises:
             AdaConfigError: If the API URL is set but does not start with
@@ -73,12 +75,6 @@ class AdaConfig:
             if not api.startswith("https://"):
                 raise AdaConfigError(
                     f"API address must start with 'https://'. Got: {api}"
-                )
-            if not re.search(r"/api/v[12]$", api):
-                logger.warning(
-                    "API address '%s' does not end with '/api/v1' or '/api/v2'. "
-                    "This may cause errors.",
-                    api,
                 )
 
 
@@ -112,11 +108,7 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     for path_str in reversed(search_paths):
         path = Path(path_str).expanduser()
         if path.is_file():
-            try:
-                check_config_permissions(str(path))
-            except AdaSecurityError:
-                logger.warning("Skipping config file with insecure permissions: %s", path)
-                raise
+            check_config_permissions(str(path))
             _load_config_file(config, path)
 
     _apply_env_vars(config)

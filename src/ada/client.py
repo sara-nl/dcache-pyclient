@@ -16,7 +16,7 @@ Example::
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from ada.config import load_config
 from ada.exceptions import AdaConfigError
@@ -110,15 +110,14 @@ class AdaClient:
         AdaConfigError: If no API URL is given, or it does not start
             with ``https://``.
         AdaAuthError: If no authentication method is found, the
-            credentials can't be read (e.g. a missing proxy file), or
-            ``$BEARER_TOKEN`` is set but empty.
+            credentials can't be read (e.g. a missing proxy file),
+            ``$BEARER_TOKEN`` is set but empty, or ``tokenclient`` is
+            used but the oidc-agent library is not installed.
         AdaTokenExpiredError: If the token or proxy has expired, or
             expires within 60 seconds.
         AdaSecurityError: If a token, netrc or config file is readable
             or writable by others.
         FileNotFoundError: If the token or netrc file does not exist.
-        RuntimeError: If ``tokenclient`` is used but the oidc-agent
-            library is not installed.
 
     Example::
 
@@ -900,7 +899,9 @@ class AdaClient:
             The claims of an OIDC token (e.g. ``sub``, ``iss``,
             ``scope``, with ``exp``/``iat``/``nbf`` as ISO 8601 dates),
             or the caveats of a macaroon (e.g. ``before``, ``path``,
-            ``activity``, ``ip``).
+            ``activity``, ``ip``). If a macaroon has more than one
+            caveat of the same kind, only the first is included; use
+            :meth:`token_properties` to get them all.
 
         Raises:
             AdaAuthError: If the client does not use token
@@ -911,6 +912,32 @@ class AdaClient:
             print(client.view_token().get("activity"))
         """
         return self.auth.view_token()
+
+    def token_properties(self) -> list[tuple[str, Any]]:
+        """Decode the current token, to see all its properties in order.
+
+        Unlike :meth:`view_token`, this includes every caveat of a
+        macaroon that has more than one of the same kind, because it was
+        restricted further after it was issued. dCache applies them all.
+        A repeated ``path`` is relative to the one before it:
+        ``path:/a`` followed by ``path:/b`` gives access to ``/a/b``.
+
+        The token is decoded locally; its signature is not checked.
+
+        Returns:
+            The (name, value) pairs of the claims (OIDC token) or
+            caveats (macaroon).
+
+        Raises:
+            AdaAuthError: If the client does not use token
+                authentication, or the token can't be decoded.
+
+        Example::
+
+            for name, value in client.token_properties():
+                print(f"{name}: {value}")
+        """
+        return self.auth.token_properties()
 
     def get_macaroon(
         self,
