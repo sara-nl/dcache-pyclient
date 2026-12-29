@@ -16,10 +16,13 @@ for both.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import socket
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote, urljoin, urlparse
+from urllib.request import getproxies
 
 import httpx
 
@@ -34,6 +37,16 @@ logger = logging.getLogger("ada.webdav")
 
 MAX_REDIRECTS = 5
 REDIRECT_STATUS_CODES = (301, 302, 303, 307, 308)
+
+#: Seconds to wait for a connection, or until more data can be sent.
+SEND_TIMEOUT = 30.0
+#: Seconds to wait for (more) data of a download.
+DOWNLOAD_TIMEOUT = 300.0
+#: Seconds to wait for dCache's answer when all data of an upload has
+#: been sent. Some pools read the whole file again to compute the
+#: checksum before dCache answers, so large files get more time.
+UPLOAD_ANSWER_TIMEOUT = 600.0
+UPLOAD_ANSWER_BYTES_PER_SECOND = 5e9 / 60
 
 
 # ---- Door discovery ----
@@ -152,6 +165,50 @@ def _door_from_doors_api(api: DcacheAPI) -> Optional[str]:
     return f"{best['protocol']}://{best['addresses'][0]}:{best['port']}"
 
 
+# ---- Timeouts and dead connections ----
+
+
+def _upload_timeout(size: int) -> httpx.Timeout:
+    """Timeouts for uploading a file of ``size`` bytes.
+
+    The write timeout applies while data is being sent, the read timeout
+    when all data has been sent and dCache may compute the checksum.
+    """
+    return httpx.Timeout(
+        SEND_TIMEOUT, read=UPLOAD_ANSWER_TIMEOUT + size / UPLOAD_ANSWER_BYTES_PER_SECOND
+    )
+
+
+def _keepalive_options() -> list[tuple[int, int, int]]:
+    """Socket options to notice within a few minutes that a connection is dead.
+
+    The operating system then checks a silent connection after 60
+    seconds, and gives up after 8 checks, 15 seconds apart, without an
+    answer. This also keeps firewalls from dropping a connection that is
+    silent while dCache computes a checksum.
+    """
+    options = [(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)]
+    # Linux calls the first one TCP_KEEPIDLE, macOS TCP_KEEPALIVE
+    # (which Python only knows since 3.10).
+    for name, value in (
+        ("TCP_KEEPIDLE", 60), ("TCP_KEEPALIVE", 60), ("TCP_KEEPINTVL", 15), ("TCP_KEEPCNT", 8),
+    ):
+        if hasattr(socket, name):
+            options.append((socket.IPPROTO_TCP, getattr(socket, name), value))
+    return options
+
+
+def _transport_kwargs(ssl_kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The TLS settings and keepalive, as arguments for ``httpx.Client``.
+
+    httpx ignores ``$HTTPS_PROXY`` and the like when it gets its own
+    transport, so don't use keepalive when such a proxy is set.
+    """
+    if any(scheme in getproxies() for scheme in ("http", "https", "all")):
+        return ssl_kwargs
+    return {"transport": httpx.HTTPTransport(socket_options=_keepalive_options(), **ssl_kwargs)}
+
+
 # ---- Streaming PUT/GET ----
 
 
@@ -173,8 +230,13 @@ class WebdavClient:
     redirects are followed. A token or password is sent only to the
     door, not to the target of a redirect: a door may redirect a
     transfer to a pool, with a URL that authorizes the transfer by
-    itself. Connecting times out after 30 seconds;
-    reading has no timeout, since a transfer can take long.
+    itself.
+
+    A transfer may take as long as it needs, but not without progress:
+    it fails if no data can be sent for 30 seconds or no data arrives for
+    5 minutes. When all data of an upload has been sent, dCache gets 10
+    minutes to answer, plus 1 minute for every 5 GB, since it may have to
+    compute the checksum.
 
     Args:
         door: URL of the WebDAV door, e.g.
@@ -199,10 +261,10 @@ class WebdavClient:
         self.allow_insecure_redirects = allow_insecure_redirects
 
         client_kwargs: dict[str, Any] = {
-            "timeout": httpx.Timeout(30.0, read=None),
+            "timeout": httpx.Timeout(SEND_TIMEOUT, read=DOWNLOAD_TIMEOUT),
             "follow_redirects": False,  # we follow redirects manually, see _next_url
         }
-        client_kwargs.update(build_ssl_kwargs(auth, verify))
+        client_kwargs.update(_transport_kwargs(build_ssl_kwargs(auth, verify)))
         self._client = httpx.Client(**client_kwargs)
 
     def url_for(self, path: str) -> str:
@@ -233,19 +295,40 @@ class WebdavClient:
             extra_headers: Additional HTTP headers, e.g. ``Content-MD5``.
 
         Raises:
-            AdaTransferError: On too many redirects or an insecure redirect.
+            AdaTransferError: On too many redirects or an insecure
+                redirect, or if the connection is lost or gives no
+                progress. The file may have arrived in dCache then.
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaAPIError: If the server returns another HTTP error status.
         """
         url = self.url_for(remote_path)
         credentials = self._credentials()
+        timeout = _upload_timeout(os.path.getsize(local_path))
 
         for _ in range(MAX_REDIRECTS + 1):
             headers, httpx_auth = self._request_auth(url, credentials, extra_headers)
-            with open(local_path, "rb") as handle:
-                response = self._client.put(
-                    url, headers=headers, content=handle, auth=httpx_auth,
-                )
+            try:
+                with open(local_path, "rb") as handle:
+                    response = self._client.put(
+                        url, headers=headers, content=handle, auth=httpx_auth, timeout=timeout,
+                    )
+            except httpx.WriteTimeout as exc:
+                raise AdaTransferError(
+                    f"The upload of '{local_path}' stopped: no data could be sent "
+                    f"for {SEND_TIMEOUT:.0f} seconds. Try again later."
+                ) from exc
+            except (httpx.ReadTimeout, httpx.ReadError, httpx.WriteError,
+                    httpx.RemoteProtocolError) as exc:
+                if isinstance(exc, httpx.ReadTimeout):
+                    problem = f"no answer from dCache within {timeout.read / 60:.0f} minutes"
+                else:
+                    problem = f"the connection was lost ({exc})"
+                raise AdaTransferError(
+                    f"The upload of '{local_path}' failed: {problem}. The file may "
+                    "have arrived in dCache. This command checks that, and uploads "
+                    "the file if it's not there:\n"
+                    f"    ada-cli upload --verify-checksum '{local_path}' '{remote_path}'"
+                ) from exc
             if response.status_code in REDIRECT_STATUS_CODES:
                 url = self._next_url(response)
                 continue
@@ -265,10 +348,28 @@ class WebdavClient:
             local_path: Local file to write.
 
         Raises:
-            AdaTransferError: On too many redirects or an insecure redirect.
+            AdaTransferError: On too many redirects or an insecure
+                redirect, or if the connection is lost or no data
+                arrives for 5 minutes. The local file is incomplete then.
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaAPIError: If the server returns another HTTP error status.
         """
+        try:
+            self._download(remote_path, local_path)
+        except (httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError) as exc:
+            if isinstance(exc, httpx.ReadTimeout):
+                problem = f"no data arrived for {DOWNLOAD_TIMEOUT / 60:.0f} minutes"
+            else:
+                problem = f"the connection was lost ({exc})"
+            message = f"The download of '{remote_path}' failed: {problem}."
+            if os.path.exists(local_path):
+                message += (
+                    f" The local file '{local_path}' is incomplete. Remove it "
+                    "before you try again."
+                )
+            raise AdaTransferError(message) from exc
+
+    def _download(self, remote_path: str, local_path: str) -> None:
         url = self.url_for(remote_path)
         credentials = self._credentials()
 
