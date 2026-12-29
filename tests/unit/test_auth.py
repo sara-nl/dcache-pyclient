@@ -704,6 +704,15 @@ class TestReadTokenText:
             "know which one to use. Give a file with only one token."
         )
 
+    @pytest.mark.parametrize("names, expected", [
+        (["one", "one"], "contains 2 tokens, all for remote 'one'. ADA"),
+        (["one", "one", "two"], r"contains 3 tokens \(remotes: one, one, two\). ADA"),
+    ])
+    def test_same_remote_twice(self, names, expected):
+        text = "".join(self._remote(name, _macaroon("path:/data")) for name in names)
+        with pytest.raises(AdaAuthError, match=expected):
+            read_token_text(text, "the input")
+
     @pytest.mark.parametrize("template", ["{0}\n{1}\n", "bearer_token = {0}\nbearer_token = {1}\n"])
     def test_two_tokens_without_remotes(self, make_jwt_token, template):
         text = template.format(_macaroon("path:/data"), make_jwt_token())

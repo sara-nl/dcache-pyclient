@@ -903,8 +903,11 @@ def read_token_text(
         check_file_permissions(check_permissions)
     if len(found) > 1:
         # ADA can't know which one the user means.
-        remotes = list(dict.fromkeys(item.remote for item in found if item.remote))
-        names = f" (remotes: {', '.join(remotes)})" if remotes else ""
+        remotes = [item.remote for item in found if item.remote]
+        if len(remotes) > 1 and len(set(remotes)) == 1:
+            names = f", all for remote '{remotes[0]}'"
+        else:
+            names = f" (remotes: {', '.join(remotes)})" if remotes else ""
         raise AdaAuthError(
             f"{where[0].upper()}{where[1:]} contains {len(found)} {kind}s{names}. "
             f"ADA doesn't know which one to use. Give a file with only one {kind}."
