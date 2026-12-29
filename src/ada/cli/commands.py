@@ -7,7 +7,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -215,40 +215,49 @@ def viewtoken(parsed_args) -> None:
     dCache whether it accepts the token.
     """
 
-    with __get_client__(parsed_args) as client:
+    # Don't create a client yet: it would refuse an expired token.
+    config = load_config()
+    auth = resolve_auth(**_auth_args(parsed_args), config=config)
 
-        decoded = client.view_token()
-        _print_token_properties(decoded)
+    _print_token_properties(auth.token_properties())
+    if parsed_args.minimal:
+        return
 
-        if not parsed_args.minimal:
-            # Source of token
-            source = getattr(client.auth, "source", None)
-            if source:
-                print(f"Token source: {source}")
+    # Source of token
+    source = getattr(auth, "source", None)
+    if source:
+        print(f"Token source: {source}")
 
-            # Status of token
-            expiry = client.auth.expiry_status()
-            print(f"Status: {expiry}")
+    # Status of token
+    expiry = auth.expiry_status()
+    print(f"Status: {expiry}")
 
-            # IP caveat (macaroons only)
-            ip_status = client.auth.ip_caveat_status()
-            if ip_status is not None:
-                print(f"IP caveat: {ip_status}")
+    # IP caveat (macaroons only)
+    ip_status = auth.ip_caveat_status()
+    if ip_status is not None:
+        print(f"IP caveat: {ip_status}")
 
-            # Whether dCache accepts it, e.g. not if it has been revoked.
-            # Name the API: users may work with more than one dCache instance.
-            if not expiry.startswith("expired"):
-                print(f"dCache ({client.config.api}): {_dcache_token_status(client)}")
+    # Whether dCache accepts it, e.g. not if it has been revoked.
+    # Name the API: users may work with more than one dCache instance.
+    if expiry.startswith("expired"):
+        return
+    api = parsed_args.api or config.api
+    if api:
+        print(f"dCache ({api}): {_dcache_token_status(parsed_args)}")
+    else:
+        print("dCache: not checked, because no API address is specified. "
+              "Use --api URL to check whether dCache accepts the token.")
 
 
 # viewtoken only shows this, so don't wait as long as for real work.
 _TOKEN_CHECK_TIMEOUT = 10
 
 
-def _dcache_token_status(client) -> str:
-    """Ask dCache whether it accepts the client's token."""
+def _dcache_token_status(parsed_args) -> str:
+    """Ask dCache whether it accepts the token."""
     try:
-        info = client.whoami(timeout=_TOKEN_CHECK_TIMEOUT)
+        with __get_client__(parsed_args) as client:
+            info = client.whoami(timeout=_TOKEN_CHECK_TIMEOUT)
     except AdaAuthenticationError as exc:
         return f"refuses the token: {exc.reason or exc}"
     except httpx.TimeoutException:
@@ -384,9 +393,9 @@ def revokemacaroon(parsed_args) -> None:
 
     # Check the macaroon before creating the client, which would refuse
     # an expired macaroon as credentials.
-    properties, expires = check_revocable(macaroon)
+    _, expires = check_revocable(macaroon)
     print("Macaroon properties:")
-    _print_token_properties(properties)
+    _print_token_properties(TokenAuth(macaroon).token_properties())
     if expires and expires <= datetime.now(timezone.utc):
         _print_already_expired(expires)
         return
@@ -445,8 +454,8 @@ def _rename_revoked_tokenfile(tokenfile: Path) -> None:
               "tokenfile or authentication method.", file=sys.stderr)
 
 
-def _print_token_properties(properties: dict) -> None:
-    for key, value in properties.items():
+def _print_token_properties(properties: list[tuple[str, Any]]) -> None:
+    for key, value in properties:
         print(f"  {key}: {value}")
 
 
@@ -651,5 +660,5 @@ def __get_client__(parsed_args, token: Optional[str] = None):
         **auth,
         igtf=igtf,
         verify=(not parsed_args.no_verify),
-        debug=parsed_args.debug,    # TODO: debug option does not work
+        debug=parsed_args.debug,
     )

@@ -12,7 +12,7 @@ The configuration options are:
 |-----|------|---------|-------------|
 | `api` | string | - | dCache REST API URL (must start with `https://` and end with `/api/v1` or `/api/v2`) |
 | `channel_timeout` | integer | `3600` | Default SSE channel timeout in seconds |
-| `debug` | boolean | `false` | Enable debug logging |
+| `debug` | boolean | `false` | Log API requests and responses; `ada-cli` shows them, like `--debug` |
 | `tokenfile` | string | — | Default token file path (precedence over tokenclient and netrcfile) |
 | `tokenclient` | string | — | Default OIDC client config to use (needs oidc-agent, precedence over netrcfile) |
 | `netrcfile` | string | — | Default netrc file path (precedence over proxy authentification)|

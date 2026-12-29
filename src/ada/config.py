@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from ada.exceptions import AdaConfigError, AdaSecurityError
+from ada.exceptions import AdaConfigError
 from ada.utils import check_config_permissions
 
 logger = logging.getLogger("ada.config")
@@ -112,11 +112,7 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     for path_str in reversed(search_paths):
         path = Path(path_str).expanduser()
         if path.is_file():
-            try:
-                check_config_permissions(str(path))
-            except AdaSecurityError:
-                logger.warning("Skipping config file with insecure permissions: %s", path)
-                raise
+            check_config_permissions(str(path))
             _load_config_file(config, path)
 
     _apply_env_vars(config)
