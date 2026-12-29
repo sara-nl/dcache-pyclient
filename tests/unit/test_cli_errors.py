@@ -156,7 +156,7 @@ def test_debug_in_config(run, monkeypatch):
     assert f"DEBUG: GET {URL}" in run(_successful)[2]
 
 
-def test_insecure_config_file(run, monkeypatch, tmp_path):
+def test_insecure_config_file(run, monkeypatch, tmp_path, caplog):
     # main() reads the config before it runs the command.
     conf = tmp_path / "ada.conf"
     conf.write_text("debug=true\n")
@@ -164,8 +164,10 @@ def test_insecure_config_file(run, monkeypatch, tmp_path):
     monkeypatch.setattr(errors, "load_config", lambda: load_config([str(conf)]))
     code, out, err = run(lambda args: load_config([str(conf)]))
     assert code == 1
-    assert "Traceback" not in err
-    assert err.count("is world writable. Fix with: chmod o-w") == 1
+    assert err == (
+        f"ERROR: File '{conf}' is world writable. Fix with: chmod o-w '{conf}'\n"
+    )
+    assert caplog.messages == []  # the user would see warnings too
 
 
 def test_ctrl_c(run):
