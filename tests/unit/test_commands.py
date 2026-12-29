@@ -9,8 +9,10 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
-from ada.auth import TokenAuth
 from ada.cli import commands
+from ada.cli.app import parse_args
+from ada.client import AdaClient
+from ada.config import AdaConfig
 from ada.exceptions import AdaAPIError, AdaAuthenticationError, AdaAuthError
 from ada.models import UserInfo
 
@@ -20,15 +22,25 @@ _ACCEPTED = UserInfo(status="AUTHENTICATED", uid=1000, gids=(1000,), username="a
                      home="/home/alice", root="/", raw={})
 
 
-def _run_viewtoken(token: str, capsys, whoami=None, minimal=False) -> str:
-    auth = TokenAuth(token)
+@pytest.fixture(autouse=True)
+def _no_user_config(monkeypatch):
+    """Keep the user's own ADA settings out of the tests."""
+    monkeypatch.setattr("ada.cli.commands.load_config", lambda: AdaConfig())
+    monkeypatch.setattr("ada.client.load_config", lambda paths=None: AdaConfig())
+    for name in ("ada_tokenfile", "ada_tokenclient", "ada_netrcfile"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def _run_viewtoken(token: str, capsys, whoami=None, minimal=False, api=_API) -> str:
+    """Run viewtoken as ada-cli does; only the requests are replaced."""
+    argv = ["--token", *(["--api", api] if api else []),
+            "viewtoken", *(["--minimal"] if minimal else [])]
+    args = parse_args().parse_args(argv)
     whoami = whoami or Mock(return_value=_ACCEPTED)
-    client = SimpleNamespace(auth=auth, view_token=auth.view_token, whoami=whoami,
-                             config=SimpleNamespace(api=_API))
-    with patch("ada.cli.commands.__get_client__") as get_client, \
+    with patch.dict("os.environ", BEARER_TOKEN=token), \
+         patch.object(AdaClient, "whoami", whoami), \
          patch("ada.auth.get_public_ip", return_value=None):
-        get_client.return_value.__enter__.return_value = client
-        commands.viewtoken(SimpleNamespace(minimal=minimal))
+        args.func(args)
     return capsys.readouterr().out
 
 
@@ -90,6 +102,41 @@ class TestViewtokenDcacheCheck:
         out = _run_viewtoken(make_macaroon_token(before=_in(3600)), capsys,
                              whoami=whoami, minimal=True)
         assert "dCache (" not in out
+        whoami.assert_not_called()
+
+
+class TestViewtokenExpired:
+    """viewtoken shows a token that ADA refuses to use (#101)."""
+
+    @pytest.mark.parametrize("minimal", [False, True])
+    def test_macaroon(self, make_macaroon_token, capsys, minimal):
+        out = _run_viewtoken(make_macaroon_token(before=_in(-3600)), capsys, minimal=minimal)
+        assert "test-macaroon" in out
+        assert ("Status: expired 1h" in out) is not minimal
+
+    @pytest.mark.parametrize("minimal", [False, True])
+    def test_jwt(self, make_jwt_token, capsys, minimal):
+        out = _run_viewtoken(make_jwt_token(exp_offset=-3600), capsys, minimal=minimal)
+        assert "testuser" in out
+        assert ("Status: expired 1h" in out) is not minimal
+
+    def test_expires_within_a_minute(self, make_jwt_token, capsys):
+        # Not expired yet, but ADA already refuses to use it.
+        whoami = Mock()
+        out = _run_viewtoken(make_jwt_token(exp_offset=30), capsys, whoami=whoami)
+        assert "Status: not expired, expires in" in out
+        assert f"dCache ({_API}): could not check (Token will expire in" in out
+        whoami.assert_not_called()
+
+
+class TestViewtokenWithoutApi:
+    @pytest.mark.parametrize("exp_offset, mentioned", [(3600, True), (-3600, False)])
+    def test_shows_properties(self, make_jwt_token, capsys, exp_offset, mentioned):
+        whoami = Mock()
+        out = _run_viewtoken(make_jwt_token(exp_offset=exp_offset), capsys,
+                             whoami=whoami, api=None)
+        assert "testuser" in out
+        assert ("dCache: not checked, because no API address" in out) is mentioned
         whoami.assert_not_called()
 
 

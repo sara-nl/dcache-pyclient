@@ -81,6 +81,8 @@ In the examples below we assume you have a valid tokenfile. You can check if tha
 ```
 ada-cli --tokenfile </path/to/token> viewtoken
 ```
+This also works for an expired token. Add `--api <URL>` to check whether
+dCache accepts the token too, if `api` is not in your configuration.
 
 Now let's try to authenticate to the dCache API with this tokenfile:
 ```
