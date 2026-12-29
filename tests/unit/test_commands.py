@@ -293,14 +293,14 @@ class TestViewtokenFile:
     def test_file_without_token(self, tmp_path, text):
         # Such a file may be readable by others: don't advise a chmod.
         path = self._file(tmp_path, text, mode=0o644)
-        with pytest.raises(AdaValidationError, match="No token found in file .*share.conf'") as excinfo:
+        with pytest.raises(AdaAuthError, match="No token found in file .*share.conf'") as excinfo:
             self._run("viewtoken", path)
         # ada-cli hides anything that looks like a token in error messages.
         assert hide_credentials(str(excinfo.value)) == str(excinfo.value)
 
     def test_stdin_without_token(self, monkeypatch):
         monkeypatch.setattr("sys.stdin", io.StringIO("hello\n"))
-        with pytest.raises(AdaValidationError, match="No token found in the input"):
+        with pytest.raises(AdaAuthError, match="No token found in the input"):
             self._run("viewtoken", "-")
 
 

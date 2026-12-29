@@ -39,7 +39,6 @@ from ada.services.macaroon import (
     parse_size,
     write_tokenfile,
 )
-from ada.webdav import _door_from_tokenfile
 
 DOOR = "https://webdav.example.org:2880"
 PATH = "/pnfs/example.org/data/project"
@@ -663,7 +662,7 @@ class TestWriteTokenfile:
         assert f"url = {DOOR}\n" in content
         # Usable as an ADA tokenfile, including the door
         assert TokenFileAuth(str(path)).token == result.macaroon
-        assert _door_from_tokenfile(str(path)) == DOOR
+        assert TokenFileAuth(str(path)).door == DOOR
 
     @pytest.mark.parametrize("old_content", [
         "",
@@ -848,7 +847,6 @@ from ada.models import MacaroonRevocation  # noqa: E402
 from ada.services.macaroon import (  # noqa: E402
     check_revocable,
     log_revocation,
-    read_macaroon_text,
     rename_revoked_tokenfile,
     revoked_tokenfile_name,
 )
@@ -863,33 +861,6 @@ OIDC_TOKEN = (
 def revocation_response(status=204, reason=None, text=""):
     extensions = {"reason_phrase": reason.encode()} if reason else {}
     return httpx.Response(status, text=text, extensions=extensions)
-
-
-class TestReadMacaroonText:
-    def test_rclone_tokenfile(self):
-        token = make_macaroon()
-        text = (f"[share]\ntype = webdav\nurl = {DOOR}/\nvendor = other\n"
-                f"user =\npass =\nbearer_token = {token}\n")
-        assert read_macaroon_text(text) == (token, DOOR)
-
-    def test_bare_macaroon(self):
-        token = make_macaroon()
-        assert read_macaroon_text(f"\n  {token}  \n") == (token, None)
-
-    def test_link(self):
-        token = make_macaroon()
-        link = f"{DOOR}{PATH}?authz={quote(token, safe='')}"
-        assert read_macaroon_text(link + "\n") == (token, DOOR)
-
-    @pytest.mark.parametrize("text, message", [
-        ("", "empty"),
-        ("  \n\n", "empty"),
-        ("[share]\nbearer_token =\n", "bearer_token in the tokenfile is empty"),
-        (f"{DOOR}{PATH}?other=1", "no token"),
-    ])
-    def test_invalid(self, text, message):
-        with pytest.raises(AdaValidationError, match=message):
-            read_macaroon_text(text)
 
 
 class TestCheckRevocable:
@@ -1190,9 +1161,18 @@ class TestRevokemacaroonCommand:
     def test_file_without_macaroon(self, tmp_path, revoke_env):
         path = tmp_path / "README.md"
         path.write_text("# Title\n")
-        with pytest.raises(AdaValidationError, match="No macaroon found in file .*README.md'"):
+        with pytest.raises(AdaAuthError, match="No macaroon found in file .*README.md'"):
             commands.revokemacaroon(_revoke_args(file=str(path)))
         revoke_env.get_client.assert_not_called()
+
+    def test_two_macaroons(self, tmp_path, revoke_env):
+        # Used to combine the first macaroon with the last door (#149).
+        path = _tokenfile(tmp_path, make_macaroon())
+        path.write_text(path.read_text() + path.read_text().replace("share", "other"))
+        with pytest.raises(AdaAuthError, match=r"2 macaroons \(remotes: share, other\)"):
+            commands.revokemacaroon(_revoke_args(file=str(path)))
+        revoke_env.get_client.assert_not_called()
+        assert path.exists()
 
     def test_file_with_oidc_token(self, tmp_path, revoke_env):
         path = _tokenfile(tmp_path, OIDC_TOKEN)

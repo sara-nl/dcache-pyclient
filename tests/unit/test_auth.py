@@ -6,6 +6,7 @@ import base64
 import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from ada.exceptions import (
 )
 from ada.auth import (
     AuthProvider,
+    FoundToken,
     NetrcAuth,
     TokenAuth,
     TokenFileAuth,
@@ -33,6 +35,7 @@ from ada.auth import (
     get_public_ip,
     is_jwt,
     is_macaroon,
+    read_token_text,
     resolve_auth,
     validate_token,
     ProxyAuth,
@@ -640,3 +643,92 @@ class TestTokenFileAuthChecks:
     def test_missing_file(self, tmp_path):
         with pytest.raises(FileNotFoundError, match="does not exist"):
             TokenFileAuth(str(tmp_path / "nope.conf"))
+
+
+class TestReadTokenText:
+    """One parser for tokenfiles, links and bare tokens (#149)."""
+
+    DOOR = "https://door.example.org:2880"
+
+    @staticmethod
+    def _remote(name, token, door=None):
+        url = f"url = {door}/\n" if door else ""
+        return f"[{name}]\ntype = webdav\n{url}vendor = other\nbearer_token = {token}\n\n"
+
+    def test_rclone_config(self):
+        token = _macaroon("path:/data")
+        found = read_token_text(self._remote("one", token, self.DOOR), "the input")
+        assert found == FoundToken(token, self.DOOR, "one")
+        assert token not in repr(found)
+
+    def test_bare_token(self):
+        token = _macaroon("path:/data")
+        assert read_token_text(f"\n  {token}  \n", "the input") == FoundToken(token)
+
+    def test_link(self):
+        token = _macaroon("path:/data")
+        link = f"{self.DOOR}/data?authz={quote(token, safe='')}\n"
+        assert read_token_text(link, "the input") == FoundToken(token, self.DOOR)
+        with pytest.raises(AdaAuthError, match="No token found"):
+            read_token_text(link, "the input", links=False)
+
+    @pytest.mark.parametrize("text, message", [
+        ("", "No token found in the input"),
+        ("  \n\n", "No token found in the input"),
+        ("[share]\nbearer_token =\n", "bearer_token in the input is empty"),
+        ("https://door.example.org/data?other=1", "No token found in the input"),
+        ("[share]\nbearer_token_command = cat token\n", "No token found in the input"),
+    ])
+    def test_no_token(self, text, message):
+        with pytest.raises(AdaAuthError, match=message):
+            read_token_text(text, "the input")
+
+    @pytest.mark.parametrize("other_first", [True, False])
+    @pytest.mark.parametrize("other", [
+        "[other]\nurl = https://other.example.org\n\n",
+        "[other]\nurl = https://other.example.org\nbearer_token =\n\n",
+    ])
+    def test_door_of_the_same_remote(self, other, other_first):
+        token = _macaroon("path:/data")
+        for door in (self.DOOR, None):
+            remotes = [self._remote("one", token, door), other]
+            text = "".join(reversed(remotes) if other_first else remotes)
+            assert read_token_text(text, "the input") == FoundToken(token, door, "one")
+
+    def test_two_remotes(self, make_jwt_token):
+        text = self._remote("one", _macaroon("path:/data")) + self._remote("two", make_jwt_token())
+        with pytest.raises(AdaAuthError) as excinfo:
+            read_token_text(text, "file 'rclone.conf'")
+        assert str(excinfo.value) == (
+            "File 'rclone.conf' contains 2 tokens (remotes: one, two). ADA doesn't "
+            "know which one to use. Give a file with only one token."
+        )
+
+    @pytest.mark.parametrize("names, expected", [
+        (["one", "one"], "contains 2 tokens, all for remote 'one'. ADA"),
+        (["one", "one", "two"], r"contains 3 tokens \(remotes: one, one, two\). ADA"),
+    ])
+    def test_same_remote_twice(self, names, expected):
+        text = "".join(self._remote(name, _macaroon("path:/data")) for name in names)
+        with pytest.raises(AdaAuthError, match=expected):
+            read_token_text(text, "the input")
+
+    @pytest.mark.parametrize("template", ["{0}\n{1}\n", "bearer_token = {0}\nbearer_token = {1}\n"])
+    def test_two_tokens_without_remotes(self, make_jwt_token, template):
+        text = template.format(_macaroon("path:/data"), make_jwt_token())
+        with pytest.raises(AdaAuthError, match="The input contains 2 tokens. ADA"):
+            read_token_text(text, "the input")
+
+    def test_other_text_after_the_token(self):
+        token = _macaroon("path:/data")
+        text = f"{token}\ndcache.example.org\nhttps://door.example.org/\n"
+        assert read_token_text(text, "the input") == FoundToken(token)
+
+    @pytest.mark.parametrize("mode, error", [
+        (0o600, AdaAuthError), (0o644, AdaSecurityError)])
+    def test_tokenfile_with_two_tokens(self, tmp_path, mode, error):
+        path = tmp_path / "rclone.conf"
+        path.write_text(self._remote("one", _macaroon("path:/a")) + self._remote("two", _macaroon("path:/b")))
+        path.chmod(mode)
+        with pytest.raises(error):
+            TokenFileAuth(str(path))

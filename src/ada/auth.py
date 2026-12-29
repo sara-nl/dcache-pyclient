@@ -26,9 +26,10 @@ import re
 import time
 from datetime import datetime, timezone
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 import ssl
 
 import httpx
@@ -251,8 +252,8 @@ class TokenFileAuth(TokenAuth):
     """Bearer token authentication, with the token read from a file.
 
     The file is either an rclone config file with a
-    ``bearer_token = <token>`` line, or a file with only the token (the
-    first non-empty line is used).
+    ``bearer_token = <token>`` line, or a file with only the token. A
+    file with more than one token is refused.
 
     Args:
         tokenfile: Path of the file. ``~`` is expanded.
@@ -260,7 +261,7 @@ class TokenFileAuth(TokenAuth):
     Raises:
         FileNotFoundError: If the file does not exist.
         AdaSecurityError: If the file is readable or writable by others.
-        AdaAuthError: If there is no token in the file.
+        AdaAuthError: If there is no token in the file, or more than one.
     """
 
     def __init__(self, tokenfile: str) -> None:
@@ -268,49 +269,17 @@ class TokenFileAuth(TokenAuth):
         if not Path(tokenfile).exists():
             raise FileNotFoundError(f"File does not exist: {tokenfile}")
         try:
-            token = self._read_token(tokenfile)
+            text = Path(tokenfile).read_text(encoding="utf-8")
         except UnicodeDecodeError:
-            token = ""  # not a text file
-        if not (is_jwt(token) or is_macaroon(token)):
-            raise AdaAuthError(no_token_message(f"file '{tokenfile}'", links=False))
-        # Only now: a file without a token may be readable by others.
-        check_file_permissions(tokenfile)
-        super().__init__(token, source=f"tokenfile: {tokenfile}")
+            text = ""  # not a text file
+        found = read_token_text(
+            text, f"file '{tokenfile}'", links=False, check_permissions=tokenfile)
+        super().__init__(found.token, source=f"tokenfile: {tokenfile}")
         self.tokenfile = tokenfile
+        #: The WebDAV door (``url``) that belongs to the token; None if
+        #: the file has none.
+        self.door = found.door
 
-    @staticmethod
-    def _read_token(path: str) -> str:
-        """Read a bearer token from a file.
-
-        Supports:
-        - rclone config format (``bearer_token = <token>``)
-        - Plain token (first non-empty line)
-        """
-        content = Path(path).read_text(encoding="utf-8")
-
-        # Try rclone config format first. A bearer_token key found with an
-        # empty value means this is an rclone-format file with no token
-        # configured — fail clearly rather than falling through to the
-        # plain-token fallback below, which would otherwise misread an
-        # unrelated line (e.g. the "[section]" header) as the token.
-        for line in content.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("bearer_token"):
-                parts = stripped.split("=", 1)
-                if len(parts) == 2:
-                    token = parts[1].strip()
-                    if token:
-                        return token
-                    raise AdaAuthError(f"bearer_token is empty in tokenfile: {path}")
-
-        # Fall back to plain token (first non-empty line), only reached
-        # when the file has no bearer_token key at all.
-        for line in content.splitlines():
-            stripped = line.strip()
-            if stripped:
-                return stripped
-
-        raise AdaAuthError(f"Could not read token from file: {path}")
 
 class TokenOidcAgentAuth(TokenAuth):
     '''Bearer token authentication, with OIDC tokens from oidc-agent.
@@ -878,6 +847,114 @@ def no_token_message(where: str, kind: str = "token", links: bool = True) -> str
     if links:
         message += f"\n  - a text file with a link that contains the {kind} (after 'authz=')"
     return message
+
+
+@dataclass(frozen=True)
+class FoundToken:
+    """A token found in a text, see :func:`read_token_text`."""
+
+    #: The token.
+    token: str = field(repr=False)
+    #: The WebDAV door that belongs to it, if the text has one.
+    door: Optional[str] = None
+    #: The rclone remote it belongs to, if any.
+    remote: Optional[str] = None
+
+
+def read_token_text(
+    text: str,
+    where: str,
+    kind: str = "token",
+    links: bool = True,
+    check_permissions: Optional[str] = None,
+) -> FoundToken:
+    """Read the token from the content of a tokenfile, a link or a bare token.
+
+    Args:
+        text: The content of an rclone config file (with a
+            ``bearer_token`` line and optionally a ``url`` line), a link
+            with ``?authz=<token>``, or the token itself.
+        where: Where the text is from, for error messages, e.g.
+            ``"file 'share.conf'"``.
+        kind: What to call the token: ``"token"`` or ``"macaroon"``. The
+            kind of token is not checked.
+        links: Whether to accept a link with a token.
+        check_permissions: The file the text is from, to refuse it if it
+            has a token that other users can read or change. A file
+            without a token may be readable by others.
+
+    Returns:
+        The token.
+
+    Raises:
+        AdaAuthError: If there is no token in the text, or more than one.
+        AdaSecurityError: If the file has insecure permissions.
+    """
+    candidates = _rclone_tokens(text)
+    if candidates:
+        found = [candidate for candidate in candidates if candidate.token]
+        if not found:
+            raise AdaAuthError(f"The bearer_token in {where} is empty.")
+    else:
+        found = _plain_tokens(text, links)
+    if not any(is_jwt(item.token) or is_macaroon(item.token) for item in found):
+        raise AdaAuthError(no_token_message(where, kind, links))
+    if check_permissions:
+        check_file_permissions(check_permissions)
+    if len(found) > 1:
+        # ADA can't know which one the user means.
+        remotes = [item.remote for item in found if item.remote]
+        if len(remotes) > 1 and len(set(remotes)) == 1:
+            names = f", all for remote '{remotes[0]}'"
+        else:
+            names = f" (remotes: {', '.join(remotes)})" if remotes else ""
+        raise AdaAuthError(
+            f"{where[0].upper()}{where[1:]} contains {len(found)} {kind}s{names}. "
+            f"ADA doesn't know which one to use. Give a file with only one {kind}."
+        )
+    return found[0]
+
+
+def _rclone_tokens(text: str) -> list[FoundToken]:
+    """Get the ``bearer_token`` values in an rclone config file.
+
+    Each comes with the ``url`` of the same remote. Values may be empty.
+    """
+    remote = None
+    tokens: list[tuple[Optional[str], str]] = []
+    doors: dict[Optional[str], str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            remote = stripped[1:-1].strip()
+            continue
+        key, separator, value = (part.strip() for part in stripped.partition("="))
+        if key == "bearer_token" and separator:
+            tokens.append((remote, value))
+        elif key == "url" and value:
+            doors[remote] = value.rstrip("/")
+    return [FoundToken(token, doors.get(name), name) for name, token in tokens]
+
+
+def _plain_tokens(text: str, links: bool) -> list[FoundToken]:
+    """Get the tokens in a text that is not an rclone config file.
+
+    The first line should be the token, or a link with it. The other
+    lines only count if they have a token too.
+    """
+    found = []
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for number, line in enumerate(lines):
+        token, door = line, None
+        if links and "://" in line:
+            parts = urlparse(line)
+            token = parse_qs(parts.query).get("authz", [""])[0].strip()
+            door = f"{parts.scheme}://{parts.netloc}"
+        # is_jwt() is also true for e.g. a host name; a JWT starts with
+        # '{"' in base64.
+        if number == 0 or is_macaroon(token) or (is_jwt(token) and token.startswith("eyJ")):
+            found.append(FoundToken(token, door))
+    return found
 
 
 def _unknown_token_format_error(source: str = "") -> AdaAuthError:

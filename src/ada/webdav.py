@@ -19,7 +19,6 @@ import logging
 import os
 import re
 import socket
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import getproxies
@@ -57,8 +56,8 @@ def discover_webdav_door(api: DcacheAPI, auth: AuthProvider) -> str:
 
     Tries, in order:
 
-    1. The ``url =`` entry in an rclone-format tokenfile, if that's the
-       active authentication method.
+    1. The ``url =`` entry that belongs to the token in an rclone-format
+       tokenfile, if that's the active authentication method.
     2. The dCache-view configuration endpoint (``/scripts/config.js``).
     3. The ``/doors`` API, picking the best public HTTPS door.
 
@@ -76,10 +75,9 @@ def discover_webdav_door(api: DcacheAPI, auth: AuthProvider) -> str:
         AdaTransferError: If no WebDAV door could be found by any method.
     """
     if isinstance(auth, TokenFileAuth):
-        door = _door_from_tokenfile(auth.tokenfile)
-        if door:
-            logger.debug("WebDAV door from tokenfile: %s", door)
-            return door
+        if auth.door:
+            logger.debug("WebDAV door from tokenfile: %s", auth.door)
+            return auth.door
 
     door = _door_from_config_js(api)
     if door:
@@ -96,22 +94,6 @@ def discover_webdav_door(api: DcacheAPI, auth: AuthProvider) -> str:
         "or work around this by prepending the door to the remote path, "
         "e.g. 'https://webdav.example.org/pnfs/...'."
     )
-
-
-def _door_from_tokenfile(tokenfile: str) -> Optional[str]:
-    """Read a WebDAV door from an rclone-format tokenfile's ``url =`` entry."""
-    try:
-        content = Path(tokenfile).read_text(encoding="utf-8")
-    except OSError as exc:
-        logger.debug("Could not read tokenfile '%s': %s", tokenfile, exc)
-        return None
-    for line in content.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("url"):
-            parts = stripped.split("=", 1)
-            if len(parts) == 2 and parts[1].strip():
-                return parts[1].strip()
-    return None
 
 
 def _door_from_config_js(api: DcacheAPI) -> Optional[str]:

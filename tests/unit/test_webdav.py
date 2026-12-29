@@ -15,7 +15,6 @@ from ada.webdav import (
     WebdavClient,
     _door_from_config_js,
     _door_from_doors_api,
-    _door_from_tokenfile,
     _origin,
     discover_webdav_door,
 )
@@ -43,21 +42,6 @@ class FakeApi:
 
 
 # ---- Door discovery ----
-
-
-class TestDoorFromTokenfile:
-    def test_reads_url_line(self, tmp_path):
-        tokenfile = tmp_path / "rclone.conf"
-        tokenfile.write_text("[remote]\nbearer_token = abc\nurl = https://webdav.example.org:2880\n")
-        assert _door_from_tokenfile(str(tokenfile)) == "https://webdav.example.org:2880"
-
-    def test_no_url_line(self, tmp_path):
-        tokenfile = tmp_path / "rclone.conf"
-        tokenfile.write_text("[remote]\nbearer_token = abc\n")
-        assert _door_from_tokenfile(str(tokenfile)) is None
-
-    def test_missing_file(self, tmp_path):
-        assert _door_from_tokenfile(str(tmp_path / "nope.conf")) is None
 
 
 class TestDoorFromConfigJs:
