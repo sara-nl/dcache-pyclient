@@ -16,7 +16,7 @@ Example::
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from ada.config import load_config
 from ada.exceptions import AdaConfigError
@@ -900,7 +900,7 @@ class AdaClient:
             or the caveats of a macaroon (e.g. ``before``, ``path``,
             ``activity``, ``ip``). If a macaroon has more than one
             caveat of the same kind, only the first is included; use
-            ``client.auth.token_properties()`` to get them all.
+            :meth:`token_properties` to get them all.
 
         Raises:
             AdaAuthError: If the client does not use token
@@ -911,6 +911,32 @@ class AdaClient:
             print(client.view_token().get("activity"))
         """
         return self.auth.view_token()
+
+    def token_properties(self) -> list[tuple[str, Any]]:
+        """Decode the current token, to see all its properties in order.
+
+        Unlike :meth:`view_token`, this includes every caveat of a
+        macaroon that has more than one of the same kind, because it was
+        restricted further after it was issued. dCache applies them all.
+        A repeated ``path`` is relative to the one before it:
+        ``path:/a`` followed by ``path:/b`` gives access to ``/a/b``.
+
+        The token is decoded locally; its signature is not checked.
+
+        Returns:
+            The (name, value) pairs of the claims (OIDC token) or
+            caveats (macaroon).
+
+        Raises:
+            AdaAuthError: If the client does not use token
+                authentication, or the token can't be decoded.
+
+        Example::
+
+            for name, value in client.token_properties():
+                print(f"{name}: {value}")
+        """
+        return self.auth.token_properties()
 
     def get_macaroon(
         self,
