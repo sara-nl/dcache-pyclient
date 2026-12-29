@@ -1785,10 +1785,8 @@ recognized.</p>
 <dt class="sig sig-object py" id="ada.auth.decode_macaroon_raw">
 <span class="sig-prename descclassname"><span class="pre">ada.auth.</span></span><span class="sig-name descname"><span class="pre">decode_macaroon_raw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">token</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.decode_macaroon_raw" title="Link to this definition"></a></dt>
 <dd><p>Decode a Macaroon token to its raw text representation.</p>
-<p>Replicates the Bash decoding logic:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">base64</span> <span class="o">-</span><span class="n">d</span> <span class="o">|</span> <span class="n">awk</span> <span class="s1">&#39;{print substr($0, 5)}&#39;</span> <span class="o">|</span> <span class="n">grep</span> <span class="o">-</span><span class="n">v</span> <span class="s1">&#39;signature&#39;</span> <span class="o">|</span> <span class="n">tr</span> <span class="o">-</span><span class="n">d</span> <span class="s1">&#39;</span><span class="se">\0</span><span class="s1">&#39;</span>
-</pre></div>
-</div>
+<p>Only the signature itself is left out; a caveat that happens to
+contain the word “signature”, e.g. in a path, is kept.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>token</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The macaroon.</p>
