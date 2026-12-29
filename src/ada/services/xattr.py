@@ -168,8 +168,9 @@ class XattrService:
             path: dCache path of the directory to search.
             key: Key of the attribute whose value is matched. Ignored if
                 ``all_keys`` is True.
-            regex: Regular expression (Python syntax). A value matches
-                when the pattern is found anywhere in it.
+            regex: Regular expression (Python syntax). The pattern
+                must match the whole value: ``"test"`` doesn't find
+                ``test_value``, but ``"test.*"`` does.
             recursive: Also search subdirectories.
             all_keys: Match the values of all attributes, not only
                 ``key``.
@@ -221,10 +222,10 @@ class XattrService:
 
                 if all_keys:
                     for k, v in xattrs.items():
-                        if pattern.search(v):
+                        if pattern.fullmatch(v):
                             matching[k] = v
                 elif key in xattrs:
-                    if pattern.search(xattrs[key]):
+                    if pattern.fullmatch(xattrs[key]):
                         matching[key] = xattrs[key]
 
                 if matching:

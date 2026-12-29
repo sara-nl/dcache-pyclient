@@ -404,8 +404,9 @@ class AdaClient:
 
         Args:
             path: dCache path of the directory to search.
-            regex: Regular expression (Python syntax). A label matches
-                when the pattern is found anywhere in it.
+            regex: Regular expression (Python syntax). The pattern
+                must match the whole label: ``"test"`` doesn't find
+                ``testlabel``, but ``"test.*"`` does.
             recursive: Also search subdirectories.
 
         Returns:
@@ -419,7 +420,7 @@ class AdaClient:
         Example::
 
             for path, labels in client.find_label("/pnfs/example.org/data",
-                                                  "^run-2026", recursive=True):
+                                                  "run-2026.*", recursive=True):
                 print(path, labels)
         """
         return self.labels.find(path, regex, recursive=recursive)
@@ -505,8 +506,9 @@ class AdaClient:
             path: dCache path of the directory to search.
             key: Key of the attribute whose value is matched. Ignored if
                 ``all_keys`` is True.
-            regex: Regular expression (Python syntax). A value matches
-                when the pattern is found anywhere in it.
+            regex: Regular expression (Python syntax). The pattern
+                must match the whole value: ``"test"`` doesn't find
+                ``test_value``, but ``"test.*"`` does.
             recursive: Also search subdirectories.
             all_keys: Match the values of all attributes, not only
                 ``key``.
@@ -522,7 +524,7 @@ class AdaClient:
         Example::
 
             matches = client.find_xattr("/pnfs/example.org/data", "quality",
-                                        "^good$", recursive=True)
+                                        "good", recursive=True)
         """
         return self.xattr.find(
             path, key=key, regex=regex, recursive=recursive, all_keys=all_keys

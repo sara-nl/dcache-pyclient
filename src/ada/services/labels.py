@@ -139,8 +139,9 @@ class LabelService:
 
         Args:
             path: dCache path of the directory to search.
-            regex: Regular expression (Python syntax). A label matches
-                when the pattern is found anywhere in it.
+            regex: Regular expression (Python syntax). The pattern
+                must match the whole label: ``"test"`` doesn't find
+                ``testlabel``, but ``"test.*"`` does.
             recursive: Also search subdirectories.
 
         Returns:
@@ -185,7 +186,7 @@ class LabelService:
             child_path = f"{base}/{child['fileName']}"
             if child["fileType"] == "REGULAR":
                 labels = child.get("labels", [])
-                matching = [lbl for lbl in labels if pattern.search(lbl)]
+                matching = [lbl for lbl in labels if pattern.fullmatch(lbl)]
                 if matching:
                     results.append((child_path, matching))
             elif child["fileType"] == "DIR" and recursive:

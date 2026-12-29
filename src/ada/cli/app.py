@@ -583,7 +583,9 @@ def parse_args() -> argparse.ArgumentParser:
     parser_findxattr.add_argument(
         'regex',
         type=str,
-        help="Regular expression to match against attribute value(s).",
+        help="Regular expression that must match the whole attribute value, "
+             "e.g. \"test\" for exactly test, or \"test.*\" for values that "
+             "start with test.",
     )
     parser_findxattr.add_argument(
         "--recursive",
@@ -670,7 +672,9 @@ def parse_args() -> argparse.ArgumentParser:
     parser_findlabel.add_argument(
         'regex',
         type=str,
-        help="Regular expression to match against labels.",
+        help="Regular expression that must match the whole label, e.g. "
+             "\"test\" for exactly test, or \"test.*\" for labels that start "
+             "with test.",
     )
     parser_findlabel.add_argument(
         "--recursive",
