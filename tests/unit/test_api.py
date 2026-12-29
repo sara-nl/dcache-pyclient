@@ -407,9 +407,9 @@ class TestDebugOutput:
             make_jwt_token, httpx.Response(401, extensions={"reason_phrase": reason}), caplog)
         assert messages == [
             f"GET {BASE_URL}/user",
-            "Response 401 macaroon login denied: IP caveat: (empty)",
+            "Response: HTTP 401 macaroon login denied: IP caveat: (empty)",
         ]
 
     def test_long_response_is_cut_off(self, make_jwt_token, caplog):
         messages = self._get(make_jwt_token, httpx.Response(200, text="x" * 600), caplog)
-        assert messages[-1] == f"Response 200 OK: {'x' * 500}... (600 characters in total)"
+        assert messages[-1] == f"Response: HTTP 200 OK: {'x' * 500}... (600 characters in total)"

@@ -292,7 +292,7 @@ def _loggable(url: str) -> str:
 
 
 def _log_response(response: httpx.Response) -> None:
-    logger.debug("Response %d %s", response.status_code, response.reason_phrase)
+    logger.debug("Response: HTTP %d %s", response.status_code, response.reason_phrase)
 
 
 # ---- Streaming PUT/GET ----

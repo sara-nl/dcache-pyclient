@@ -535,10 +535,10 @@ class TestDebugOutput:
         assert messages == [
             "PUT https://door.example.org/pnfs/data/file.txt (4 bytes)",
             "Sent 4 of 4 bytes (100.0%) in N seconds (N MB/s)",
-            "Response 307 Temporary Redirect",
+            "Response: HTTP 307 Temporary Redirect",
             "PUT https://pool.example.org:23512/data?<hidden> (4 bytes)",
             "Sent 4 of 4 bytes (100.0%) in N seconds (N MB/s)",
-            "Response 201 Created",
+            "Response: HTTP 201 Created",
         ]
 
     def test_download(self, tmp_path, caplog):
@@ -546,9 +546,9 @@ class TestDebugOutput:
         messages = [re.sub(r"[\d.]+ (seconds|MB/s)", r"N \1", text) for text in caplog.messages]
         assert messages == [
             "GET https://door.example.org/pnfs/data/file.txt",
-            "Response 307 Temporary Redirect",
+            "Response: HTTP 307 Temporary Redirect",
             "GET https://pool.example.org:23512/data?<hidden>",
-            "Response 200 OK",
+            "Response: HTTP 200 OK",
             "Received 4 of 4 bytes (100.0%) in N seconds (N MB/s)",
         ]
 

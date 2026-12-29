@@ -752,7 +752,7 @@ class DcacheAPI:
         body = response.text or "(empty)"
         if len(body) > _MAX_LOGGED_BODY:
             body = f"{body[:_MAX_LOGGED_BODY]}... ({len(body)} characters in total)"
-        logger.debug("Response %d %s: %s", response.status_code, response.reason_phrase, body)
+        logger.debug("Response: HTTP %d %s: %s", response.status_code, response.reason_phrase, body)
 
     def _handle_response(self, response: httpx.Response) -> Any:
         """Map HTTP status codes to exceptions and parse JSON responses."""
