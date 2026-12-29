@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import ssl
 
 import httpx
-from ada.exceptions import AdaAuthError, AdaTokenExpiredError, AdaTokenPermissionError
+from ada.exceptions import AdaAuthError, AdaNoAuthMethodError, AdaTokenExpiredError, AdaTokenPermissionError
 from ada.utils import check_file_permissions
 from ada.x509utils import (
     VOMS_EXTENSION_OID,
@@ -260,13 +260,21 @@ class TokenFileAuth(TokenAuth):
     Raises:
         FileNotFoundError: If the file does not exist.
         AdaSecurityError: If the file is readable or writable by others.
-        AdaAuthError: If no token can be read from the file.
+        AdaAuthError: If there is no token in the file.
     """
 
     def __init__(self, tokenfile: str) -> None:
         tokenfile = str(Path(tokenfile).expanduser())
+        if not Path(tokenfile).exists():
+            raise FileNotFoundError(f"File does not exist: {tokenfile}")
+        try:
+            token = self._read_token(tokenfile)
+        except UnicodeDecodeError:
+            token = ""  # not a text file
+        if not (is_jwt(token) or is_macaroon(token)):
+            raise AdaAuthError(no_token_message(f"file '{tokenfile}'", links=False))
+        # Only now: a file without a token may be readable by others.
         check_file_permissions(tokenfile)
-        token = self._read_token(tokenfile)
         super().__init__(token, source=f"tokenfile: {tokenfile}")
         self.tokenfile = tokenfile
 
@@ -658,8 +666,8 @@ def resolve_auth(
         The authentication method.
 
     Raises:
-        AdaAuthError: If no authentication method is found, or
-            ``$BEARER_TOKEN`` is set but empty.
+        AdaNoAuthMethodError: If no authentication method is found.
+        AdaAuthError: If ``$BEARER_TOKEN`` is set but empty.
     """
     igtf = config.igtf if config else True
     hostname = _extract_hostname(config.api) if config and config.api else ""
@@ -698,7 +706,7 @@ def resolve_auth(
         if config.netrcfile:
             return NetrcAuth(config.netrcfile, hostname=hostname)
 
-    raise AdaAuthError(_NO_AUTH_METHOD_MESSAGE)
+    raise AdaNoAuthMethodError(_NO_AUTH_METHOD_MESSAGE)
 
 
 # JWT/OIDC token handling.
@@ -847,6 +855,29 @@ def is_macaroon(token: str) -> bool:
     except ValueError:
         return False
     return bool(_MACAROON_V1_START.match(decoded_bytes))
+
+
+def no_token_message(where: str, kind: str = "token", links: bool = True) -> str:
+    """Tell the user that there is no token, and where ADA can read one from.
+
+    Args:
+        where: Where ADA looked, e.g. ``"file 'README.md'"``.
+        kind: ``"token"`` or ``"macaroon"``.
+        links: Whether ADA also accepts a link with a token here.
+
+    Returns:
+        The message.
+    """
+    what = "a token (a macaroon or an OIDC token)" if kind == "token" else f"a {kind}"
+    message = (
+        f"No {kind} found in {where}. ADA can read {what} from:\n"
+        "  - an rclone config file with a 'bearer_token' line, such as the\n"
+        "    tokenfiles that 'ada-cli getmacaroon' makes\n"
+        f"  - a text file with nothing but the {kind} in it"
+    )
+    if links:
+        message += f"\n  - a text file with a link that contains the {kind} (after 'authz=')"
+    return message
 
 
 def _unknown_token_format_error(source: str = "") -> AdaAuthError:

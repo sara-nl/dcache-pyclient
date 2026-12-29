@@ -55,6 +55,16 @@ class TestClassSystem:
         assert target_env["user"] in out
         assert target_env["homedir"] in out
 
+    def test_viewtoken_file(self, target_env):
+        """View the token in a file given as argument"""
+        out = subprocess.check_output(
+            ["ada-cli", "--api", target_env['api'], "viewtoken", target_env['tokenfile']],
+            text=True,
+        )
+        assert "Token source: file:" in out
+        assert "accepts the token" in out
+        assert target_env["homedir"] in out
+
     def test_whoami(self, target_env):
         """Authenticate and get userinfo"""
         out = subprocess.check_output(["ada-cli", "--tokenfile", target_env['tokenfile'], "--api", target_env['api'] ,"whoami"], text=True)

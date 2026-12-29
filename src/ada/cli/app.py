@@ -378,9 +378,19 @@ def parse_args() -> argparse.ArgumentParser:
     # viewtoken
     parser_viewtoken = subparsers.add_parser(
         'viewtoken',
-        help="Decode and show the properties of the current token."
+        help="Decode and show the properties of a token."
     )
     parser_viewtoken.set_defaults(func=viewtoken)
+    parser_viewtoken.add_argument(
+        "file",
+        nargs="?",
+        help="File with the token to view: an rclone config file with a "
+             "'bearer_token' line (such as the tokenfiles that 'ada-cli "
+             "getmacaroon' makes), a text file with nothing but the token in "
+             "it, or a text file with a link that contains the token. '-' "
+             "reads it from stdin. Default: "
+             "the token you authenticate with (--tokenfile, --token, or "
+             "your configuration).")
     parser_viewtoken.add_argument(
         "--minimal",
         help="Show only minimal information: skip the token source, "
@@ -489,9 +499,11 @@ def parse_args() -> argparse.ArgumentParser:
     parser_revokemacaroon.add_argument(
         "file",
         nargs="?",
-        help="File with the macaroon to revoke: a tokenfile (e.g. from "
-             "'getmacaroon --output tokenfile'), or a file with only the "
-             "macaroon or a link with it. '-' reads it from stdin. Default: "
+        help="File with the macaroon to revoke: an rclone config file with a "
+             "'bearer_token' line (such as the tokenfiles that 'ada-cli "
+             "getmacaroon' makes), a text file with nothing but the macaroon "
+             "in it, or a text file with a link that contains the macaroon. "
+             "'-' reads it from stdin. Default: "
              "the macaroon you authenticate with (--tokenfile, --token, or "
              "your configuration).")
 

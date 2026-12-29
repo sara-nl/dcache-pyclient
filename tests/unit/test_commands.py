@@ -2,18 +2,28 @@
 
 from __future__ import annotations
 
+import io
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.parse import quote
 
 import httpx
 import pytest
 
 from ada.cli import commands
 from ada.cli.app import parse_args
+from ada.cli.errors import hide_credentials
 from ada.client import AdaClient
 from ada.config import AdaConfig
-from ada.exceptions import AdaAPIError, AdaAuthenticationError, AdaAuthError
+from ada.exceptions import (
+    AdaAPIError,
+    AdaAuthenticationError,
+    AdaAuthError,
+    AdaPathError,
+    AdaSecurityError,
+    AdaValidationError,
+)
 from ada.models import UserInfo
 
 
@@ -163,6 +173,135 @@ class TestViewtokenIpCaveat:
         out = _run_viewtoken(make_macaroon_token(before=before, ip="203.0.113.0/24"), capsys)
         assert "IP caveat: could not determine" in out
         assert "Warning" not in out
+
+
+class TestViewtokenFile:
+    """viewtoken FILE, or '-' for stdin (#103)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_requests(self, monkeypatch):
+        monkeypatch.setattr("ada.auth.get_public_ip", lambda version: None)
+        # A file goes before the token the user normally authenticates with.
+        monkeypatch.setenv("BEARER_TOKEN", "another-token")
+        self.used_tokens = []
+
+        def whoami(client, timeout=None):
+            self.used_tokens.append(client.auth.token)
+            return _ACCEPTED
+        monkeypatch.setattr(AdaClient, "whoami", whoami)
+
+    @staticmethod
+    def _run(*argv):
+        args = parse_args().parse_args([str(arg) for arg in argv])
+        args.func(args)
+
+    @staticmethod
+    def _file(tmp_path, text, mode=0o600):
+        path = tmp_path / "share.conf"
+        path.write_text(text)
+        path.chmod(mode)
+        return path
+
+    @pytest.mark.parametrize("text", [
+        "[share]\ntype = webdav\nurl = https://door.example.org/\nbearer_token = {}\n",
+        "{}\n",
+        "https://door.example.org/data?authz={}\n",
+    ])
+    @pytest.mark.parametrize("kind", ["macaroon", "jwt"])
+    def test_file(self, tmp_path, capsys, make_macaroon_token, make_jwt_token, kind, text):
+        token = make_jwt_token() if kind == "jwt" else make_macaroon_token(before=_in(3600))
+        path = self._file(tmp_path, text.format(quote(token, safe="") if "authz" in text else token))
+        self._run("--api", _API, "viewtoken", path)
+        out, err = capsys.readouterr()
+        assert ("sub: testuser" if kind == "jwt" else "location: test-macaroon") in out
+        assert f"Token source: file: {path}" in out
+        assert "accepts the token (user alice)" in out
+        assert self.used_tokens == [token]
+        assert err == ""
+
+    def test_stdin(self, monkeypatch, capsys, make_jwt_token):
+        monkeypatch.setattr("sys.stdin", io.StringIO(make_jwt_token() + "\n"))
+        self._run("viewtoken", "-")
+        out = capsys.readouterr().out
+        assert "sub: testuser" in out
+        assert "Token source: stdin" in out
+        assert "dCache: not checked" in out  # doesn't need an API address
+
+    def test_expired(self, tmp_path, capsys, make_macaroon_token):
+        self._run("--api", _API, "viewtoken",
+                  self._file(tmp_path, make_macaroon_token(before=_in(-3600))))
+        assert "Status: expired 1h" in capsys.readouterr().out
+        assert self.used_tokens == []
+
+    @pytest.mark.parametrize("option", [
+        ["--tokenfile", "x"], ["--token"], ["--tokenclient", "x"], ["--netrc"],
+        ["--netrcfile", "x"], ["--proxy"], ["--proxyfile", "x"],
+    ])
+    def test_file_and_auth_option(self, tmp_path, make_jwt_token, option):
+        path = self._file(tmp_path, make_jwt_token())
+        with pytest.raises(AdaValidationError, match="not both"):
+            self._run(*option, "viewtoken", path)
+
+    @pytest.mark.parametrize("mode, fix", [(0o604, "o-r"), (0o602, "o-w")])
+    def test_refuses_insecure_permissions(self, tmp_path, capsys, make_jwt_token, mode, fix):
+        path = self._file(tmp_path, make_jwt_token(), mode=mode)
+        with pytest.raises(AdaSecurityError, match=f"chmod {fix} '{path}'"):
+            self._run("viewtoken", path)
+        assert capsys.readouterr().out == ""
+        assert self.used_tokens == []
+
+    @pytest.mark.parametrize("command", ["viewtoken", "revokemacaroon"])
+    @pytest.mark.parametrize("template", ["{}", "https://door.example.org/data?authz={}"])
+    def test_token_as_argument(self, make_macaroon_token, command, template):
+        # Long enough to be an invalid file name.
+        token = make_macaroon_token(before=_in(3600), activity="LIST," * 60)
+        with pytest.raises(AdaValidationError, match="shell history") as excinfo:
+            self._run(command, template.format(token))
+        assert token[:20] not in str(excinfo.value)
+
+    def test_nothing_to_view(self, monkeypatch):
+        monkeypatch.delenv("BEARER_TOKEN")
+        with pytest.raises(AdaValidationError, match="No token to view. Give the name of the tokenfile"):
+            self._run("viewtoken")
+
+    def test_empty_bearer_token(self, monkeypatch):
+        monkeypatch.setenv("BEARER_TOKEN", "")
+        with pytest.raises(AdaAuthError, match="is set, but empty"):
+            self._run("viewtoken")
+
+    def test_not_authenticating_with_a_token(self, tmp_path):
+        netrc = self._file(tmp_path, "default login alice password x\n")
+        with pytest.raises(AdaValidationError, match="not with a token. Give the name of the tokenfile"):
+            self._run("--netrcfile", netrc, "viewtoken")
+
+    def test_missing_file(self, tmp_path):
+        with pytest.raises(AdaPathError, match="nope.conf' does not exist"):
+            self._run("viewtoken", tmp_path / "nope.conf")
+
+    def test_directory(self, tmp_path):
+        with pytest.raises(AdaPathError, match="is a directory"):
+            self._run("viewtoken", tmp_path)
+
+    def test_binary_file(self, tmp_path):
+        path = tmp_path / "data.bin"
+        path.write_bytes(b"\xff\xfe\x00")
+        path.chmod(0o644)
+        with pytest.raises(AdaValidationError, match="not a text file"):
+            self._run("viewtoken", path)
+
+    @pytest.mark.parametrize("text", ["[share]\ntype = webdav\n", "# Title\n\nSome text.\n"])
+    def test_file_without_token(self, tmp_path, text):
+        # Such a file may be readable by others: don't advise a chmod.
+        path = self._file(tmp_path, text, mode=0o644)
+        with pytest.raises(AdaValidationError, match="No token found in file .*share.conf'") as excinfo:
+            self._run("viewtoken", path)
+        # ada-cli hides anything that looks like a token in error messages.
+        assert hide_credentials(str(excinfo.value)) == str(excinfo.value)
+
+    def test_stdin_without_token(self, monkeypatch):
+        monkeypatch.setattr("sys.stdin", io.StringIO("hello\n"))
+        with pytest.raises(AdaValidationError, match="No token found in the input"):
+            self._run("viewtoken", "-")
 
 
 class TestTokenOption:
