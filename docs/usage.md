@@ -67,7 +67,7 @@ and options:
   --no-igtf             Disable IGTF Grid CA certificate verification (only relevant for --proxy/--proxyfile authentication).
   --api API             The dCache API URL to talk to.
   --no-verify           Disable SSL verification. Do not use in production, connection may be insecure!
-  --debug               Run in debug mode (not yet implemented).
+  --debug               Show the requests to the dCache API and the responses, and a traceback if something goes wrong.
   --version             show program's version number and exit
 ```
 
@@ -75,6 +75,21 @@ To get details for a specific ADA command:
 ```
 ada-cli <command> --help
 ```
+
+### When something goes wrong
+`ada-cli` shows a message that starts with `ERROR:`. To find out more, add `--debug` before the command:
+```
+ada-cli --debug --tokenfile </path/to/token> --api <URL> whoami
+```
+This shows the requests to the dCache API and the responses, and a traceback if there is an error. You can also use it
+when nothing is wrong, to see what ADA does. The debug output goes to stderr, so it doesn't mix with the normal output
+when you redirect that to a file.
+
+ADA hides tokens and passwords in the debug output, but it does contain things like file names and your username. Check
+it before you share it, e.g. with your helpdesk.
+
+The exit code of `ada-cli` is 0 if all went well, 1 for an error, 2 for a mistake in the command line, and 130 if you
+stopped it with Ctrl-C.
 
 ## Basic examples
 In the examples below we assume you have a valid tokenfile. You can check if that is the case with:
