@@ -78,8 +78,7 @@ class TestUpload:
         adler = format(zlib.adler32(b"hello") & 0xFFFFFFFF, "08x")
         api.get.side_effect = [
             {"fileType": "REGULAR"},  # file_type_or_none
-            {"fileType": "REGULAR"},  # ChecksumService.get()'s internal dir-check
-            {"checksums": [{"type": "ADLER32", "value": adler}]},  # checksum lookup
+            {"fileType": "REGULAR", "checksums": [{"type": "ADLER32", "value": adler}]},  # checksum lookup
         ]
         svc = TransferService(api)
         result = svc.upload(
@@ -93,8 +92,7 @@ class TestUpload:
         local.write_bytes(b"hello")
         api.get.side_effect = [
             {"fileType": "REGULAR"},
-            {"fileType": "REGULAR"},  # ChecksumService.get()'s internal dir-check
-            {"checksums": [{"type": "ADLER32", "value": "deadbeef"}]},
+            {"fileType": "REGULAR", "checksums": [{"type": "ADLER32", "value": "deadbeef"}]},
         ]
         svc = TransferService(api)
         with pytest.raises(AdaTransferError, match="Checksum mismatch"):
@@ -258,8 +256,7 @@ class TestDownload:
         api.get.side_effect = [
             {"fileType": "REGULAR", "fileLocality": "ONLINE"},  # file_type_or_none
             {"fileType": "REGULAR", "fileLocality": "ONLINE"},  # is_online
-            {"fileType": "REGULAR"},  # ChecksumService.get()'s internal dir-check
-            {"checksums": [{"type": "ADLER32", "value": adler}]},  # post-download verify
+            {"fileType": "REGULAR", "checksums": [{"type": "ADLER32", "value": adler}]},  # post-download verify
         ]
         svc = TransferService(api)
         result = svc.download(
@@ -277,8 +274,7 @@ class TestDownload:
         api.get.side_effect = [
             {"fileType": "REGULAR", "fileLocality": "ONLINE"},
             {"fileType": "REGULAR", "fileLocality": "ONLINE"},  # is_online
-            {"fileType": "REGULAR"},  # ChecksumService.get()'s internal dir-check
-            {"checksums": [{"type": "ADLER32", "value": "deadbeef"}]},
+            {"fileType": "REGULAR", "checksums": [{"type": "ADLER32", "value": "deadbeef"}]},
         ]
         svc = TransferService(api)
         with pytest.raises(AdaTransferError, match="Checksum mismatch"):

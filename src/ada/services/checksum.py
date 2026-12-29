@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Optional
 
 from ada.models import Checksum, FileType
 from ada.utils import encode_path, resolve_paths
-from ada.services.namespace import NamespaceService
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -25,19 +24,10 @@ class ChecksumService:
 
     Args:
         api: Client for the dCache REST API.
-        namespace: Namespace service to check path types with. Created
-            when needed if not given.
     """
 
-    def __init__(self, api: DcacheAPI, namespace: Optional[NamespaceService] = None) -> None:
+    def __init__(self, api: DcacheAPI) -> None:
         self._api = api
-        self._namespace = namespace
-
-    def _get_namespace(self) -> NamespaceService:
-        """Lazy-load namespace service to avoid circular imports."""
-        if self._namespace is None:
-            self._namespace = NamespaceService(self._api)
-        return self._namespace
 
     def get(
         self,
@@ -50,6 +40,10 @@ class ChecksumService:
         For a directory, the checksums of its files are returned (and,
         with ``recursive``, those in its subdirectories). Give either
         ``paths`` or ``from_file``.
+
+        This takes one API request per path, plus one per subdirectory
+        with ``recursive``: a directory listing includes the checksums
+        of the files in it.
 
         Args:
             paths: dCache path, or list of paths, of files or directories.
@@ -64,58 +58,57 @@ class ChecksumService:
             AdaValidationError: If both or neither of ``paths`` and
                 ``from_file`` are given, or ``from_file`` contains no
                 paths.
+            AdaNotFoundError: If a path does not exist.
             FileNotFoundError: If ``from_file`` does not exist.
         """
-
-        # Get list of paths
-        target_paths = resolve_paths(paths, from_file)
-
         results: list[Checksum] = []
-        ns = self._get_namespace()
-
-        for path in target_paths:
-            try:
-                file_type = ns.get_file_type(path)
-            except Exception:
-                logger.warning("Cannot determine type of '%s', treating as file.", path)
-                file_type = FileType.REGULAR
-
-            if file_type == FileType.DIR:
-                if recursive:
-                    file_list = ns.with_files_in_dir(path, recursive=True)
-                    results.extend(self._get_checksums_for_paths(file_list))
-                else:
-                    file_list = [
-                        f"{path.rstrip('/')}/{f}"
-                        for f in ns.get_files_in_dir(path)
-                    ]
-                    results.extend(self._get_checksums_for_paths(file_list))
+        for path in resolve_paths(paths, from_file):
+            data = self._get_with_checksums(path)
+            if data.get("fileType") == FileType.DIR.value:
+                results.extend(self._checksums_in_dir(path, data, recursive))
             else:
-                results.extend(self._get_checksums_for_file(path))
-
+                results.extend(_parse_checksums(path, data))
         return results
 
-    def _get_checksums_for_paths(self, paths: list[str]) -> list[Checksum]:
-        """Get checksums for a list of file paths."""
-        results: list[Checksum] = []
-        for path in paths:
-            results.extend(self._get_checksums_for_file(path))
-        return results
-
-    def _get_checksums_for_file(self, path: str) -> list[Checksum]:
-        """Get checksums for a single file from the API."""
-        encoded = encode_path(path)
-        data = self._api.get(
-            f"namespace/{encoded}",
-            params={"checksum": "true"},
+    def _get_with_checksums(self, path: str) -> dict:
+        """Get a path's metadata with checksums; for a directory, also
+        its children with their checksums."""
+        return self._api.get(
+            f"namespace/{encode_path(path)}",
+            params={"children": "true", "checksum": "true"},
         )
-        checksums: list[Checksum] = []
-        for cs in data.get("checksums", []):
-            checksums.append(
-                Checksum(
-                    path=path,
-                    checksum_type=cs.get("type", ""),
-                    value=cs.get("value", ""),
+
+    def _checksums_in_dir(
+        self, path: str, data: dict, recursive: bool
+    ) -> list[Checksum]:
+        """Get the checksums of the files in a directory listing, and with
+        ``recursive`` those in its subdirectories, which are listed after
+        the files."""
+        base = path.rstrip("/")
+        results: list[Checksum] = []
+        subdirs: list[str] = []
+        for child in data.get("children", []):
+            child_path = f"{base}/{child['fileName']}"
+            if child.get("fileType") == FileType.REGULAR.value:
+                results.extend(_parse_checksums(child_path, child))
+            elif recursive and child.get("fileType") == FileType.DIR.value:
+                subdirs.append(child_path)
+        for subdir in subdirs:
+            results.extend(
+                self._checksums_in_dir(
+                    subdir, self._get_with_checksums(subdir), recursive
                 )
             )
-        return checksums
+        return results
+
+
+def _parse_checksums(path: str, data: dict) -> list[Checksum]:
+    """Get the checksums from the metadata of a file."""
+    return [
+        Checksum(
+            path=path,
+            checksum_type=cs.get("type", ""),
+            value=cs.get("value", ""),
+        )
+        for cs in data.get("checksums", [])
+    ]
