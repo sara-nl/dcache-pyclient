@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from ada.exceptions import AdaConfigError
+from ada.exceptions import AdaAPIAddressError, AdaConfigError
 from ada.utils import check_config_permissions
 
 logger = logging.getLogger("ada.config")
@@ -60,14 +60,15 @@ class AdaConfig:
     def validate(self) -> None:
         """Check the configuration, and remove a trailing ``/`` from the API URL.
 
-        An API URL that doesn't end with ``/api/v1`` or ``/api/v2`` is
-        accepted, e.g. for a REST API behind a proxy; if dCache then
-        answers with 403 or 404, DcacheAPI explains that the address is
-        probably wrong.
+        With another path, dCache answers every request with an error,
+        and only after it has checked the credentials, which can take
+        minutes. So check the path before sending anything.
 
         Raises:
             AdaConfigError: If the API URL is set but does not start with
                 ``https://``.
+            AdaAPIAddressError: If it doesn't end with ``/api/v1`` or
+                ``/api/v2``.
         """
         if self.api:
             api = self.api.rstrip("/")
@@ -75,6 +76,13 @@ class AdaConfig:
             if not api.startswith("https://"):
                 raise AdaConfigError(
                     f"API address must start with 'https://'. Got: {api}"
+                )
+            if not re.search(r"/api/v[12]$", api):
+                raise AdaAPIAddressError(
+                    f"The API address {api} doesn't end with /api/v1 or /api/v2. "
+                    "Check --api, $ada_api or api= in ada.conf. It should look "
+                    "like https://dcache.example.org:3880/api/v1.",
+                    api=api,
                 )
 
 

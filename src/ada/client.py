@@ -19,8 +19,8 @@ import logging
 from typing import Any, Optional
 
 from ada.config import load_config
-from ada.exceptions import AdaConfigError
-from ada.api import DcacheAPI
+from ada.exceptions import AdaAPIAddressError, AdaConfigError
+from ada.api import DcacheAPI, api_path_error
 from ada.auth import AuthProvider, resolve_auth
 from ada.models import (
     BulkRequest,
@@ -150,7 +150,10 @@ class AdaClient:
             self.config.debug = debug
         if igtf is not None:
             self.config.igtf = igtf
-        self.config.validate()
+        try:
+            self.config.validate()
+        except AdaAPIAddressError as exc:
+            raise api_path_error(exc, verify=verify) from None
         if not self.config.api:
             raise AdaConfigError(
                 "No dCache API address specified. Use --api URL, $ada_api, "

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from ada.config import AdaConfig, load_config, _default_config_paths, _load_config_file
-from ada.exceptions import AdaConfigError
+from ada.exceptions import AdaAPIAddressError, AdaConfigError
 
 
 class TestAdaConfig:
@@ -21,6 +21,17 @@ class TestAdaConfig:
         config = AdaConfig(api="https://host.example.com/api/v1/")
         config.validate()
         assert config.api == "https://host.example.com/api/v1"
+
+    @pytest.mark.parametrize("path", ["/api/v1", "/api/v2/", "/proxy/api/v1"])
+    def test_validate_accepts_api_path(self, path):
+        AdaConfig(api=f"https://dcache.example.org:3880{path}").validate()
+
+    @pytest.mark.parametrize("path", [
+        "", "/", "/api", "/api/v", "/api/v3", "/api/v1/namespace", "/proxy"])
+    def test_validate_rejects_other_path(self, path):
+        with pytest.raises(AdaAPIAddressError) as exc_info:
+            AdaConfig(api=f"https://dcache.example.org:3880{path}").validate()
+        assert "doesn't end with /api/v1 or /api/v2" in str(exc_info.value)
 
     def test_validate_rejects_http(self):
         config = AdaConfig(api="http://insecure.example.com/api/v1")
