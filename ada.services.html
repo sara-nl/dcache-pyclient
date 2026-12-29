@@ -117,16 +117,12 @@ for files, for the files in a directory (recursively if wanted), or for
 the paths listed in a local file.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="ada.services.checksum.ChecksumService">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.services.checksum.</span></span><span class="sig-name descname"><span class="pre">ChecksumService</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.checksum.ChecksumService" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.services.checksum.</span></span><span class="sig-name descname"><span class="pre">ChecksumService</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.checksum.ChecksumService" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Checksum retrieval for dCache files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>api</strong> (<a class="reference internal" href="ada.html#ada.api.DcacheAPI" title="ada.api.DcacheAPI"><em>DcacheAPI</em></a>) – Client for the dCache REST API.</p></li>
-<li><p><strong>namespace</strong> (<em>Optional</em><em>[</em><a class="reference internal" href="#ada.services.namespace.NamespaceService" title="ada.services.namespace.NamespaceService"><em>NamespaceService</em></a><em>]</em>) – Namespace service to check path types with. Created
-when needed if not given.</p></li>
-</ul>
+<dd class="field-odd"><p><strong>api</strong> (<a class="reference internal" href="ada.html#ada.api.DcacheAPI" title="ada.api.DcacheAPI"><em>DcacheAPI</em></a>) – Client for the dCache REST API.</p>
 </dd>
 </dl>
 <dl class="py method">
@@ -136,6 +132,9 @@ when needed if not given.</p></li>
 <p>For a directory, the checksums of its files are returned (and,
 with <code class="docutils literal notranslate"><span class="pre">recursive</span></code>, those in its subdirectories). Give either
 <code class="docutils literal notranslate"><span class="pre">paths</span></code> or <code class="docutils literal notranslate"><span class="pre">from_file</span></code>.</p>
+<p>This takes one API request per path, plus one per subdirectory
+with <code class="docutils literal notranslate"><span class="pre">recursive</span></code>: a directory listing includes the checksums
+of the files in it.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -153,6 +152,7 @@ file can have more than one, e.g. both Adler32 and MD5.</p>
 <li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If both or neither of <code class="docutils literal notranslate"><span class="pre">paths</span></code> and
     <code class="docutils literal notranslate"><span class="pre">from_file</span></code> are given, or <code class="docutils literal notranslate"><span class="pre">from_file</span></code> contains no
     paths.</p></li>
+<li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If a path does not exist.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileNotFoundError" title="(in Python v3.15)"><strong>FileNotFoundError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">from_file</span></code> does not exist.</p></li>
 </ul>
 </dd>
