@@ -6,7 +6,6 @@ import os
 import base64
 import json
 import time
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -218,24 +217,23 @@ def setup_data(target_env, tmp_path, testnames, ada_client):
     dcachefile = f"{target_env['homedir']}/{target_env['testdir']}/{testnames['tmpdir']}/{testnames['testfile']}"
     generate_file(1000, tmpfile)
 
-    # Get remote name for rclone
-    remote = Path(target_env['tokenfile']).stem
-
     print("\nSetting up resources...")
-    print(f"rclone -P copyto --config={target_env['tokenfile']} {tmpfile} {remote}:{dcachefile}")
-    os.system(f"rclone -P copyto --config={target_env['tokenfile']} {tmpfile} {remote}:{dcachefile}")
-
-    yield dcachefile  # Provide the test filename to the test
-
-    # Teardown: Clean up resources (if any) after the test
-    print(f"\nDeleting {testfolder} on dCache ...")
+    # Unlike some other tools, ADA doesn't create missing directories
+    # when it uploads a file.
+    ada_client.mkdir(testfolder, recursive=True)
 
     try:
-        # delete temporary test folder on dCache
-        ada_client.delete(testfolder, recursive=True, force=True)
-    except:
-        print(f"Cannot delete {testfolder} on dCache")
-
+        ada_client.upload(tmpfile, dcachefile)
+        yield dcachefile  # Provide the test filename to the test
+    finally:
+        # Teardown: also when the upload failed, because a leftover test
+        # folder would stop the next test.
+        print(f"\nDeleting {testfolder} on dCache ...")
+        try:
+            # delete temporary test folder on dCache
+            ada_client.delete(testfolder, recursive=True, force=True)
+        except:
+            print(f"Cannot delete {testfolder} on dCache")
 
 
 @pytest.fixture

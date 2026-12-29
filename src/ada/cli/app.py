@@ -2,9 +2,10 @@
 ADA Command Line Interface application
 """
 import argparse
+import os
+import sys
 import textwrap
 
-from ada.exceptions import AdaValidationError
 from ada.utils import get_version
 from ada.cli.commands import (
     whoami,
@@ -33,6 +34,7 @@ from ada.cli.commands import (
     space,
     quota,
 )
+from ada.cli.errors import debug_in_config, enable_debug_output, report_error
 
 
 def parse_args() -> argparse.ArgumentParser:
@@ -104,7 +106,8 @@ def parse_args() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "--debug",
-        help="Run in debug mode (not yet implemented).",
+        help="Show the requests to the dCache API and the responses, and a "
+             "traceback if something goes wrong.",
         action="store_true")
 
     parser.add_argument(
@@ -700,15 +703,37 @@ def parse_args() -> argparse.ArgumentParser:
 
 
 def main():
-    """Main program to parse commandline arguments"""
+    """Run the command given on the command line.
+
+    Errors end the program with a readable message on stderr. The exit
+    code is 1 for an error, 2 for a wrong command line and 130 for
+    Ctrl-C.
+    """
 
     arg_parser = parse_args()
     args = arg_parser.parse_args()
 
-    if hasattr(args, 'func'):
+    if not hasattr(args, 'func'):
+        arg_parser.error("Please specify a command. See --help for more information.")
+
+    debug = args.debug or debug_in_config()
+    if debug:
+        enable_debug_output()
+
+    try:
         args.func(args)
-    else:
-        raise AdaValidationError("ERROR. Please specify a command. See --help for more information.")
+        sys.stdout.flush()
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        sys.exit(130)
+    except BrokenPipeError:
+        # The reader of the output stopped, e.g. `ada-cli list ... | head`.
+        # Prevent another error when Python flushes stdout at exit.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(1)
+    except Exception as exc:
+        report_error(exc, debug=debug)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
