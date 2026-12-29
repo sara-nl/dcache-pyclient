@@ -19,9 +19,9 @@ import logging
 from typing import Any, Optional
 
 from ada.config import load_config
-from ada.exceptions import AdaAPIAddressError, AdaConfigError
+from ada.exceptions import AdaAPIAddressError, AdaConfigError, AdaError
 from ada.api import DcacheAPI, api_path_error
-from ada.auth import AuthProvider, log_auth, resolve_auth
+from ada.auth import AuthProvider, TokenFileAuth, log_auth, resolve_auth
 from ada.models import (
     BulkRequest,
     BulkRequestStatus,
@@ -48,6 +48,15 @@ from ada.services.transfer import TransferService
 from ada.services.xattr import XattrService
 
 logger = logging.getLogger("ada")
+
+
+def _tokenfile_door(auth_args: dict[str, Any]) -> Optional[str]:
+    """The WebDAV door in the tokenfile, if ADA would authenticate with one."""
+    try:
+        auth = resolve_auth(**auth_args)
+    except (AdaError, OSError):
+        return None  # only for a hint; the API address is the first problem
+    return auth.door if isinstance(auth, TokenFileAuth) else None
 
 
 class AdaClient:
@@ -150,10 +159,20 @@ class AdaClient:
             self.config.debug = debug
         if igtf is not None:
             self.config.igtf = igtf
+        auth_args: dict[str, Any] = dict(
+            token=token,
+            tokenfile=tokenfile,
+            tokenclient=tokenclient,
+            netrc=netrc,
+            proxy=proxy,
+            config=self.config,
+        )
         try:
             self.config.validate()
         except AdaAPIAddressError as exc:
-            raise api_path_error(exc, verify=verify) from None
+            raise api_path_error(
+                exc, verify=verify, tokenfile_door=_tokenfile_door(auth_args)
+            ) from None
         if not self.config.api:
             raise AdaConfigError(
                 "No dCache API address specified. Use --api URL, $ada_api, "
@@ -163,14 +182,7 @@ class AdaClient:
             )
 
         # Resolve authentication
-        self.auth: AuthProvider = resolve_auth(
-            token=token,
-            tokenfile=tokenfile,
-            tokenclient=tokenclient,
-            netrc=netrc,
-            proxy=proxy,
-            config=self.config,
-        )
+        self.auth: AuthProvider = resolve_auth(**auth_args)
         log_auth(self.auth)
         self.auth.validate()
 

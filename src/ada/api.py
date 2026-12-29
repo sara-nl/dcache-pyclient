@@ -238,30 +238,46 @@ def _api_from_well_known(client: httpx.Client, url: httpx.URL, used: str) -> str
     return ""
 
 
-def api_path_error(error: AdaAPIAddressError, verify: bool = True) -> AdaAPIAddressError:
+def api_path_error(
+    error: AdaAPIAddressError, verify: bool = True, tokenfile_door: Optional[str] = None
+) -> AdaAPIAddressError:
     """Add the published REST API address to the error for a wrong API path.
 
-    Asks the server for it, without credentials: the user may have given
-    any URL, so don't send a token there.
+    A token only works at the dCache instance that issued it, so the
+    WebDAV door in the tokenfile is asked first, and then the server
+    that the user gave. Both are asked without credentials: the user may
+    have given any URL, so don't send a token there.
 
     Args:
         error: The error from :meth:`ada.config.AdaConfig.validate`.
         verify: Verify the server's TLS certificate.
+        tokenfile_door: The WebDAV door in the tokenfile that is used,
+            if any.
 
     Returns:
-        An error with the address to use, or the same error if the
-        server doesn't publish one.
+        An error with the address to use, or the same error if no
+        server publishes one.
     """
-    try:
-        with httpx.Client(verify=verify, follow_redirects=True) as client:
-            suggested = _api_from_well_known(client, httpx.URL(error.api), error.api)
-    except httpx.InvalidURL:
-        return error
-    if not suggested:
-        return error
+    with httpx.Client(verify=verify, follow_redirects=True) as client:
+        for server in (tokenfile_door, error.api):
+            try:
+                url = httpx.URL(server or "")
+            except httpx.InvalidURL:
+                continue
+            if url.scheme != "https":
+                continue
+            suggested = _api_from_well_known(client, url, error.api)
+            if suggested:
+                break
+        else:
+            return error
+    if server == tokenfile_door:
+        source = f"Your tokenfile is for {url.scheme}://{url.netloc.decode()}, which"
+    else:
+        source = "This dCache instance"
     return AdaAPIAddressError(
         f"The API address {error.api} doesn't end with /api/v1 or /api/v2. "
-        f"This dCache instance says its REST API is at {suggested}. "
+        f"{source} says its REST API is at {suggested}. "
         f"Try --api {suggested}, or set api={suggested} in ada.conf.",
         api=error.api,
         suggested_api=suggested,

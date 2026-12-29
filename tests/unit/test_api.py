@@ -75,9 +75,9 @@ class TestGetTimeout:
 
 # ---- Is the API address really a dCache REST API? (#100) ----
 
-DOOR = "https://dcache.surf.example"  # e.g. --api without the API's port
+DOOR = "https://dcache.example.com"  # e.g. --api without the API's port
 WELL_KNOWN = f"{DOOR}/.well-known/wlcg-tape-rest-api"
-REAL_API = "https://dcache.surf.example:3880/api/v1"
+REAL_API = "https://dcache.example.com:3880/api/v1"
 
 
 def _wrong_api(make_jwt_token, well_known=None, base=f"{DOOR}/api/v1"):
@@ -101,7 +101,7 @@ def _wrong_api(make_jwt_token, well_known=None, base=f"{DOOR}/api/v1"):
 
 def _well_known(*uris):
     return httpx.Response(200, json={
-        "sitename": "SURF-EXAMPLE",
+        "sitename": "EXAMPLE-SITE",
         "endpoints": [{"uri": uri, "version": "v1", "metadata": {}} for uri in uris],
     })
 
@@ -166,9 +166,9 @@ class TestNotADcacheApi:
         assert "authorization" not in sent[-1].headers
 
     @pytest.mark.parametrize("base", [
-        "https://dcache.surf.example:443/api/v1",  # httpx drops the default port
-        "https://DCACHE.surf.example/api/v1",
-        "https://dcache.surf.example/api/v1/",
+        "https://dcache.example.com:443/api/v1",  # httpx drops the default port
+        "https://DCACHE.example.com/api/v1",
+        "https://dcache.example.com/api/v1/",
     ])
     def test_address_written_differently(self, make_jwt_token, base):
         api, _ = _wrong_api(make_jwt_token, _well_known(f"{REAL_API}/tape"), base=base)
@@ -201,7 +201,7 @@ class TestNotADcacheApi:
         _well_known(),                                            # no endpoints
         _well_known("https://example.org:3880/api/v1/tape"),      # dCache's example
         _well_known(f"{DOOR}/api/v1/tape"),                       # the address used
-        _well_known("https://dcache.surf.example:3880/other"),    # not a tape API
+        _well_known("https://dcache.example.com:3880/other"),    # not a tape API
     ])
     def test_dcache_door_without_usable_well_known(self, make_jwt_token, well_known):
         api, _ = _wrong_api(make_jwt_token, well_known)
@@ -215,7 +215,7 @@ class TestNotADcacheApi:
         (_well_known(f"{REAL_API}/tape"), f"Found REST API address {REAL_API}"),
         (_well_known("https://example.org:3880/api/v1/tape"), "dCache's example"),
         (_well_known(f"{DOOR}/api/v1/tape"), "the API address already used"),
-        (_well_known("https://dcache.surf.example:3880/other"), "not a tape REST API"),
+        (_well_known("https://dcache.example.com:3880/other"), "not a tape REST API"),
         (_well_known(), "lists no endpoints"),
         (None, f"Asked {WELL_KNOWN} for the REST API address: 404"),
     ])
@@ -264,7 +264,7 @@ class TestNotADcacheApi:
 class TestWrongApiPath:
     """An API address that doesn't end with /api/v1 or /api/v2 (#154)."""
 
-    BASE = "https://dcache.surf.example"
+    BASE = "https://dcache.example.com"
 
     @pytest.fixture
     def refused(self, monkeypatch, tmp_path, make_jwt_token):
@@ -274,19 +274,25 @@ class TestWrongApiPath:
         conf.chmod(0o600)
         real_client = httpx.Client
 
-        def _refused(answer):
+        for name in ("BEARER_TOKEN", "ada_tokenfile", "ada_tokenclient", "ada_netrcfile"):
+            monkeypatch.delenv(name, raising=False)
+
+        def _refused(answer, **auth):
+            """``answer`` is a response, an error, or a dict of them per host."""
+            auth = auth or {"token": make_jwt_token()}
             sent = []
 
             def handler(request):
                 sent.append(request)
-                if isinstance(answer, Exception):
-                    raise answer
-                return answer
+                result = answer[request.url.host] if isinstance(answer, dict) else answer
+                if isinstance(result, Exception):
+                    raise result
+                return result
 
             monkeypatch.setattr("ada.api.httpx.Client", lambda **kwargs: real_client(
                 transport=httpx.MockTransport(handler)))
             with pytest.raises(AdaAPIAddressError) as exc_info:
-                AdaClient(api=self.BASE, token=make_jwt_token(), config_paths=[str(conf)])
+                AdaClient(api=self.BASE, config_paths=[str(conf)], **auth)
             return exc_info.value, sent
 
         return _refused
@@ -312,6 +318,50 @@ class TestWrongApiPath:
         assert f"{self.BASE}/api/v1" not in str(error)  # it may not be dCache at all
         assert error.suggested_api == ""
         assert len(sent) == 1
+
+    TOKEN_DOOR = "https://other-dcache.example.com:2880"
+    TOKEN_API = "https://other-dcache.example.com:3880/api/v1"
+
+    def _tokenfile(self, tmp_path, token, url=TOKEN_DOOR):
+        path = tmp_path / "token.conf"
+        path.write_text(f"[x]\nurl = {url}\nbearer_token = {token}\n")
+        path.chmod(0o600)
+        return str(path)
+
+    def test_door_in_tokenfile_goes_first(self, refused, tmp_path, make_jwt_token):
+        # The token only works at the instance that issued it.
+        error, sent = refused(
+            {"other-dcache.example.com": _well_known(f"{self.TOKEN_API}/tape"),
+             "dcache.example.com": _well_known(f"{REAL_API}/tape")},
+            tokenfile=self._tokenfile(tmp_path, make_jwt_token()))
+        assert (f"Your tokenfile is for {self.TOKEN_DOOR}, which says its REST API is at "
+                f"{self.TOKEN_API}. Try --api {self.TOKEN_API}, or") in str(error)
+        assert error.suggested_api == self.TOKEN_API
+        assert [request.url.host for request in sent] == ["other-dcache.example.com"]
+        assert "authorization" not in sent[0].headers
+
+    @pytest.mark.parametrize("url, asked", [
+        (TOKEN_DOOR, ["other-dcache.example.com", "dcache.example.com"]),
+        ("http://other-dcache.example.com", ["dcache.example.com"]),
+        ("", ["dcache.example.com"]),
+    ])
+    def test_door_in_tokenfile_does_not_publish_api(
+            self, refused, tmp_path, make_jwt_token, url, asked):
+        error, sent = refused(
+            {"other-dcache.example.com": httpx.Response(404),
+             "dcache.example.com": _well_known(f"{REAL_API}/tape")},
+            tokenfile=self._tokenfile(tmp_path, make_jwt_token(), url))
+        assert f"This dCache instance says its REST API is at {REAL_API}." in str(error)
+        assert [request.url.host for request in sent] == asked
+
+    def test_tokenfile_that_is_not_used(self, refused, tmp_path, make_jwt_token, monkeypatch):
+        monkeypatch.setenv("ada_tokenfile", self._tokenfile(tmp_path, make_jwt_token()))
+        _, sent = refused(_well_known(f"{REAL_API}/tape"), token=make_jwt_token())
+        assert [request.url.host for request in sent] == ["dcache.example.com"]
+
+    def test_unusable_tokenfile(self, refused, tmp_path):
+        error, _ = refused(_well_known(f"{REAL_API}/tape"), tokenfile=str(tmp_path / "nope"))
+        assert error.suggested_api == REAL_API
 
 
 # ---- The API address doesn't speak TLS at all (#100) ----
