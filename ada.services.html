@@ -573,8 +573,7 @@ A macaroon is revoked the same way, with <code class="docutils literal notransla
 “Understanding macaroons”.</p>
 <p>This module also has helpers for the CLI: <a class="reference internal" href="#ada.services.macaroon.macaroon_warnings" title="ada.services.macaroon.macaroon_warnings"><code class="xref py py-func docutils literal notranslate"><span class="pre">macaroon_warnings()</span></code></a>,
 <a class="reference internal" href="#ada.services.macaroon.write_tokenfile" title="ada.services.macaroon.write_tokenfile"><code class="xref py py-func docutils literal notranslate"><span class="pre">write_tokenfile()</span></code></a>, <a class="reference internal" href="#ada.services.macaroon.log_macaroon" title="ada.services.macaroon.log_macaroon"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_macaroon()</span></code></a>,
-<a class="reference internal" href="#ada.services.macaroon.read_macaroon_text" title="ada.services.macaroon.read_macaroon_text"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_macaroon_text()</span></code></a>, <a class="reference internal" href="#ada.services.macaroon.rename_revoked_tokenfile" title="ada.services.macaroon.rename_revoked_tokenfile"><code class="xref py py-func docutils literal notranslate"><span class="pre">rename_revoked_tokenfile()</span></code></a> and
-<a class="reference internal" href="#ada.services.macaroon.log_revocation" title="ada.services.macaroon.log_revocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_revocation()</span></code></a>. The library itself never prints warnings or
+<a class="reference internal" href="#ada.services.macaroon.rename_revoked_tokenfile" title="ada.services.macaroon.rename_revoked_tokenfile"><code class="xref py py-func docutils literal notranslate"><span class="pre">rename_revoked_tokenfile()</span></code></a> and <a class="reference internal" href="#ada.services.macaroon.log_revocation" title="ada.services.macaroon.log_revocation"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_revocation()</span></code></a>. The library itself never prints warnings or
 writes files.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="ada.services.macaroon.ACTIVITIES">
@@ -880,30 +879,6 @@ object. The file gets permissions 600.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><em>Path</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="ada.services.macaroon.read_macaroon_text">
-<span class="sig-prename descclassname"><span class="pre">ada.services.macaroon.</span></span><span class="sig-name descname"><span class="pre">read_macaroon_text</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.macaroon.read_macaroon_text" title="Link to this definition"></a></dt>
-<dd><p>Find a macaroon in a tokenfile, a link or a bare macaroon.</p>
-<p>Also finds an OIDC token: the kind of token is not checked.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>text</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The content of a tokenfile (rclone config format, with a
-<code class="docutils literal notranslate"><span class="pre">bearer_token</span></code> line and optionally a <code class="docutils literal notranslate"><span class="pre">url</span></code> line), a link
-with <code class="docutils literal notranslate"><span class="pre">?authz=&lt;macaroon&gt;</span></code>, or the macaroon itself.</p>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The macaroon, and the WebDAV door from the <code class="docutils literal notranslate"><span class="pre">url</span></code> line or the
-link (None if there is none).</p>
-</dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If there is no token in the text.</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | None]</p>
 </dd>
 </dl>
 </dd></dl>

@@ -196,6 +196,9 @@ tokenfiles that <code class="docutils literal notranslate"><span class="pre">ada
 <li><p>a text file with a link that contains the token
 (<code class="docutils literal notranslate"><span class="pre">https://...?authz=...</span></code>).</p></li>
 </ul>
+<p>ADA refuses a file with more than one token, e.g. an rclone config file
+with several remotes, because it can’t know which one you mean. Copy the
+remote that you want to use to its own file.</p>
 <p>Other users of the system must not be able to read or change the file:
 ADA refuses such a file, and tells you how to fix it with <code class="docutils literal notranslate"><span class="pre">chmod</span></code>. Use
 <code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">viewtoken</span> <span class="pre">-</span></code> to paste the token, or to read it from a
