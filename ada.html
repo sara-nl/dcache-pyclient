@@ -364,6 +364,9 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#module-ada.webdav">ada.webdav module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.SEND_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">SEND_TIMEOUT</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.DOWNLOAD_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">DOWNLOAD_TIMEOUT</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.UPLOAD_ANSWER_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">UPLOAD_ANSWER_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.discover_webdav_door"><code class="docutils literal notranslate"><span class="pre">discover_webdav_door()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.WebdavClient"><code class="docutils literal notranslate"><span class="pre">WebdavClient</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#ada.webdav.WebdavClient.url_for"><code class="docutils literal notranslate"><span class="pre">WebdavClient.url_for()</span></code></a></li>
@@ -4305,6 +4308,26 @@ a different host and/or port than the REST API.</p>
 <p>reusing the same <a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider"><code class="xref py py-class docutils literal notranslate"><span class="pre">AuthProvider</span></code></a> as the REST API client,
 since the same credentials (bearer token, netrc, X.509 proxy) are valid
 for both.</p>
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.webdav.SEND_TIMEOUT">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">SEND_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">30.0</span></span><a class="headerlink" href="#ada.webdav.SEND_TIMEOUT" title="Link to this definition"></a></dt>
+<dd><p>Seconds to wait for a connection, or until more data can be sent.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.webdav.DOWNLOAD_TIMEOUT">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">DOWNLOAD_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">300.0</span></span><a class="headerlink" href="#ada.webdav.DOWNLOAD_TIMEOUT" title="Link to this definition"></a></dt>
+<dd><p>Seconds to wait for (more) data of a download.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.webdav.UPLOAD_ANSWER_TIMEOUT">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">UPLOAD_ANSWER_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">600.0</span></span><a class="headerlink" href="#ada.webdav.UPLOAD_ANSWER_TIMEOUT" title="Link to this definition"></a></dt>
+<dd><p>Seconds to wait for dCache’s answer when all data of an upload has
+been sent. Some pools read the whole file again to compute the
+checksum before dCache answers, so large files get more time.</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="ada.webdav.discover_webdav_door">
 <span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">discover_webdav_door</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.webdav.discover_webdav_door" title="Link to this definition"></a></dt>
@@ -4349,8 +4372,12 @@ to override this (matching the Bash version’s behavior). At most 5
 redirects are followed. A token or password is sent only to the
 door, not to the target of a redirect: a door may redirect a
 transfer to a pool, with a URL that authorizes the transfer by
-itself. Connecting times out after 30 seconds;
-reading has no timeout, since a transfer can take long.</p>
+itself.</p>
+<p>A transfer may take as long as it needs, but not without progress:
+it fails if no data can be sent for 30 seconds or no data arrives for
+5 minutes. When all data of an upload has been sent, dCache gets 10
+minutes to answer, plus 1 minute for every 5 GB, since it may have to
+compute the checksum.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -4397,7 +4424,9 @@ left as it is.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – On too many redirects or an insecure redirect.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – On too many redirects or an insecure
+    redirect, or if the connection is lost or gives no
+    progress. The file may have arrived in dCache then.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthenticationError" title="ada.exceptions.AdaAuthenticationError"><strong>AdaAuthenticationError</strong></a> – If dCache rejected the credentials.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the server returns another HTTP error status.</p></li>
 </ul>
@@ -4420,7 +4449,9 @@ existing local file is overwritten.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – On too many redirects or an insecure redirect.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – On too many redirects or an insecure
+    redirect, or if the connection is lost or no data
+    arrives for 5 minutes. The local file is incomplete then.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthenticationError" title="ada.exceptions.AdaAuthenticationError"><strong>AdaAuthenticationError</strong></a> – If dCache rejected the credentials.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the server returns another HTTP error status.</p></li>
 </ul>
