@@ -1,0 +1,6 @@
+# Commits that git blame should skip, because they only change formatting.
+# GitHub uses this file automatically. To use it locally, run once:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Normalize line endings to LF (#108)
+d43073ad34e98d6eb2b8e4d1a3aab02bab55d581
