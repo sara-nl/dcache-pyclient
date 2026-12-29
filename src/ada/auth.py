@@ -857,12 +857,19 @@ def _unknown_token_format_error(source: str = "") -> AdaAuthError:
     )
 
 
+# The signature is the last packet of a macaroon: "002fsignature ", followed
+# by 32 arbitrary bytes, which may include newlines. The greedy first group
+# finds the last such packet, so a caveat can't be mistaken for it.
+_MACAROON_SIGNATURE_PATTERN = re.compile(
+    rb"\A(.*\n)(?:[0-9a-fA-F]{4})?signature .*\Z", re.DOTALL
+)
+
+
 def decode_macaroon_raw(token: str) -> str:
     """Decode a Macaroon token to its raw text representation.
 
-    Replicates the Bash decoding logic::
-
-        base64 -d | awk '{print substr($0, 5)}' | grep -v 'signature' | tr -d '\\0'
+    Only the signature itself is left out; a caveat that happens to
+    contain the word "signature", e.g. in a path, is kept.
 
     Args:
         token: The macaroon.
@@ -885,15 +892,13 @@ def decode_macaroon_raw(token: str) -> str:
     except Exception as exc:
         raise AdaAuthError(f"Invalid macaroon: cannot base64 decode: {exc}") from exc
 
-    # Strip first 4 bytes (binary header), remove null bytes,
-    # filter out signature lines
+    # Cut off the signature, strip the first 4 bytes (the length of the
+    # first packet), and remove null bytes
+    decoded_bytes = _MACAROON_SIGNATURE_PATTERN.sub(rb"\1", decoded_bytes)
     try:
         text = decoded_bytes[4:].decode("utf-8", errors="replace")
         text = text.replace("\0", "")
-        lines = [
-            line for line in text.splitlines() if "signature" not in line.lower()
-        ]
-        result = "\n".join(lines).strip()
+        result = "\n".join(text.splitlines()).strip()
     except Exception as exc:
         raise AdaAuthError(f"Invalid macaroon: cannot decode content: {exc}") from exc
 
