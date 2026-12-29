@@ -21,7 +21,7 @@ from typing import Any, Optional
 from ada.config import load_config
 from ada.exceptions import AdaAPIAddressError, AdaConfigError
 from ada.api import DcacheAPI, api_path_error
-from ada.auth import AuthProvider, resolve_auth
+from ada.auth import AuthProvider, log_auth, resolve_auth
 from ada.models import (
     BulkRequest,
     BulkRequestStatus,
@@ -171,6 +171,7 @@ class AdaClient:
             proxy=proxy,
             config=self.config,
         )
+        log_auth(self.auth)
         self.auth.validate()
 
         # Create HTTP client

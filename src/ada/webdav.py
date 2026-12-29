@@ -19,7 +19,9 @@ import logging
 import os
 import re
 import socket
-from typing import TYPE_CHECKING, Any, Optional
+import threading
+import time
+from typing import TYPE_CHECKING, Any, BinaryIO, Iterator, Optional
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import getproxies
 
@@ -27,7 +29,7 @@ import httpx
 
 from ada.api import authentication_error, build_ssl_kwargs
 from ada.auth import AuthProvider, TokenFileAuth
-from ada.exceptions import AdaAPIError, AdaTransferError
+from ada.exceptions import AdaAPIError, AdaError, AdaTransferError
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -46,6 +48,9 @@ DOWNLOAD_TIMEOUT = 300.0
 #: checksum before dCache answers, so large files get more time.
 UPLOAD_ANSWER_TIMEOUT = 600.0
 UPLOAD_ANSWER_BYTES_PER_SECOND = 5e9 / 60
+
+#: Seconds between two progress messages in the debug output.
+PROGRESS_INTERVAL = 60.0
 
 
 # ---- Door discovery ----
@@ -191,6 +196,105 @@ def _transport_kwargs(ssl_kwargs: dict[str, Any]) -> dict[str, Any]:
     return {"transport": httpx.HTTPTransport(socket_options=_keepalive_options(), **ssl_kwargs)}
 
 
+# ---- Progress in the debug output ----
+
+
+class _Progress:
+    """Log the progress of one transfer request at debug level.
+
+    Logs how far the transfer is every :data:`PROGRESS_INTERVAL` seconds,
+    also when nothing happens, to show at which byte a transfer hangs,
+    and once more when it ends or fails.
+
+    Args:
+        upload: Whether this is an upload, not a download.
+        total: Size of the file in bytes, None if not known (yet).
+    """
+
+    def __init__(self, upload: bool, total: Optional[int] = None) -> None:
+        self.upload = upload
+        self.total = total
+        self.done = 0
+        self._start = time.monotonic()
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def __enter__(self) -> "_Progress":
+        if logger.isEnabledFor(logging.DEBUG):
+            # A thread, because the transfer itself may be waiting.
+            self._thread = threading.Thread(target=self._report, daemon=True)
+            self._thread.start()
+        return self
+
+    def __exit__(self, exc_type: Optional[type], *args: object) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join()
+        failed = exc_type is not None and not issubclass(exc_type, AdaError)
+        if not (self.done or failed):
+            return  # only a redirect or an error status
+        seconds = time.monotonic() - self._start
+        logger.debug(
+            "%s%s in %.1f seconds (%s)", "Transfer stopped: " if failed else "",
+            self._amount(), seconds, self._speed(self.done, seconds),
+        )
+
+    def _report(self) -> None:
+        before, then = 0, self._start
+        while not self._stop.wait(PROGRESS_INTERVAL):
+            done, now = self.done, time.monotonic()
+            if self.upload and done == self.total:
+                status = "waiting for dCache's answer"
+            elif done == before:
+                status = f"no progress in the last {now - then:.0f} seconds"
+            else:
+                status = self._speed(done - before, now - then)
+            logger.debug("%s, %s", self._amount(), status)
+            before, then = done, now
+
+    def _amount(self) -> str:
+        text = f"{'Sent' if self.upload else 'Received'} {self.done}"
+        if self.total is None:
+            return f"{text} bytes"
+        percentage = 100 * self.done / self.total if self.total else 100
+        return f"{text} of {self.total} bytes ({percentage:.1f}%)"
+
+    @staticmethod
+    def _speed(size: int, seconds: float) -> str:
+        return f"{size / 1e6 / max(seconds, 1e-6):.1f} MB/s"
+
+
+class _CountingReader:
+    """A file to upload, that keeps track of how much of it has been sent.
+
+    httpx asks for the next part when the previous one has been sent.
+    ``fileno`` lets httpx find the size, for the Content-Length header.
+    """
+
+    def __init__(self, handle: BinaryIO, progress: _Progress) -> None:
+        self._handle = handle
+        self._progress = progress
+        self.fileno = handle.fileno
+
+    def read(self, size: int = -1) -> bytes:
+        self._progress.done = self._handle.tell()
+        return self._handle.read(size)
+
+    def __iter__(self) -> Iterator[bytes]:
+        return iter(lambda: self.read(65536), b"")
+
+
+def _loggable(url: str) -> str:
+    """A URL without credentials: a transfer URL's query may authorize it."""
+    parsed = urlparse(url)
+    host = parsed.netloc.rpartition("@")[2]
+    return f"{parsed.scheme}://{host}{parsed.path}{'?<hidden>' if parsed.query else ''}"
+
+
+def _log_response(response: httpx.Response) -> None:
+    logger.debug("Response: HTTP %d %s", response.status_code, response.reason_phrase)
+
+
 # ---- Streaming PUT/GET ----
 
 
@@ -285,14 +389,17 @@ class WebdavClient:
         """
         url = self.url_for(remote_path)
         credentials = self._credentials()
-        timeout = _upload_timeout(os.path.getsize(local_path))
+        size = os.path.getsize(local_path)
+        timeout = _upload_timeout(size)
 
         for _ in range(MAX_REDIRECTS + 1):
             headers, httpx_auth = self._request_auth(url, credentials, extra_headers)
+            logger.debug("PUT %s (%d bytes)", _loggable(url), size)
             try:
-                with open(local_path, "rb") as handle:
+                with open(local_path, "rb") as handle, _Progress(True, size) as progress:
                     response = self._client.put(
-                        url, headers=headers, content=handle, auth=httpx_auth, timeout=timeout,
+                        url, headers=headers, content=_CountingReader(handle, progress),
+                        auth=httpx_auth, timeout=timeout,
                     )
             except httpx.WriteTimeout as exc:
                 raise AdaTransferError(
@@ -311,6 +418,7 @@ class WebdavClient:
                     "the file if it's not there:\n"
                     f"    ada-cli upload --verify-checksum '{local_path}' '{remote_path}'"
                 ) from exc
+            _log_response(response)
             if response.status_code in REDIRECT_STATUS_CODES:
                 url = self._next_url(response)
                 continue
@@ -357,18 +465,24 @@ class WebdavClient:
 
         for _ in range(MAX_REDIRECTS + 1):
             headers, httpx_auth = self._request_auth(url, credentials)
-            with self._client.stream(
+            logger.debug("GET %s", _loggable(url))
+            with _Progress(False) as progress, self._client.stream(
                 "GET", url, headers=headers, auth=httpx_auth,
             ) as response:
+                _log_response(response)
                 if response.status_code in REDIRECT_STATUS_CODES:
                     url = self._next_url(response)
                     continue
                 if response.status_code >= 400:
                     response.read()
                     self._raise_for_status(response)
+                length = response.headers.get("content-length", "")
+                if length.isdigit() and "content-encoding" not in response.headers:
+                    progress.total = int(length)
                 with open(local_path, "wb") as out:
                     for chunk in response.iter_bytes():
                         out.write(chunk)
+                        progress.done += len(chunk)
                 return
 
         raise AdaTransferError(f"Too many redirects while downloading '{remote_path}'.")

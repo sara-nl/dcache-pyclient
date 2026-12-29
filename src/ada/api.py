@@ -30,6 +30,9 @@ from ada.utils import encode_path
 
 logger = logging.getLogger("ada.api")
 
+# Characters of a response body to show in the debug output.
+_MAX_LOGGED_BODY = 500
+
 # Reasons dCache gives for a 401 that don't say what is wrong. Other
 # reasons do, e.g. "macaroon login denied: Invalid macaroon [...]:
 # Client fails to match IP caveat ip:192.0.2.0/24".
@@ -357,7 +360,7 @@ class DcacheAPI:
         """
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         if self.debug:
-            logger.debug("GET %s params=%s", url, params)
+            logger.debug("GET %s%s", url, f" params={params}" if params else "")
         extra = {} if timeout is None else {
             # httpx tries each address of the host with the full connect timeout.
             "timeout": httpx.Timeout(timeout, connect=timeout / 2),
@@ -471,6 +474,7 @@ class DcacheAPI:
             json=json,
             auth=self._httpx_auth(),
         )
+        self._log_response(response)
         return response
 
     def delete(self, endpoint: str) -> Any:
@@ -732,11 +736,22 @@ class DcacheAPI:
             suggested_api=suggested,
         )
 
+    def _log_response(self, response: httpx.Response) -> None:
+        """Log a response, if debug is on.
+
+        The reason phrase matters: for a 401, dCache gives the reason
+        only there, and the body is empty.
+        """
+        if not self.debug:
+            return
+        body = response.text or "(empty)"
+        if len(body) > _MAX_LOGGED_BODY:
+            body = f"{body[:_MAX_LOGGED_BODY]}... ({len(body)} characters in total)"
+        logger.debug("Response: HTTP %d %s: %s", response.status_code, response.reason_phrase, body)
+
     def _handle_response(self, response: httpx.Response) -> Any:
         """Map HTTP status codes to exceptions and parse JSON responses."""
-        if self.debug:
-            body = response.text[:500] if response.text else "(empty)"
-            logger.debug("Response %d: %s", response.status_code, body)
+        self._log_response(response)
 
         status = response.status_code
 
