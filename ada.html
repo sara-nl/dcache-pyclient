@@ -2360,8 +2360,9 @@ file has it, otherwise an empty list.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of the directory to search.</p></li>
-<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). A label matches
-when the pattern is found anywhere in it.</p></li>
+<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). The pattern
+must match the whole label: <code class="docutils literal notranslate"><span class="pre">&quot;test&quot;</span></code> doesn’t find
+<code class="docutils literal notranslate"><span class="pre">testlabel</span></code>, but <code class="docutils literal notranslate"><span class="pre">&quot;test.*&quot;</span></code> does.</p></li>
 <li><p><strong>recursive</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Also search subdirectories.</p></li>
 </ul>
 </dd>
@@ -2381,7 +2382,7 @@ path and the list of matching labels.</p>
 </dl>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">labels</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">find_label</span><span class="p">(</span><span class="s2">&quot;/pnfs/example.org/data&quot;</span><span class="p">,</span>
-                                      <span class="s2">&quot;^run-2026&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+                                      <span class="s2">&quot;run-2026.*&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">labels</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -2483,8 +2484,9 @@ have it.</p>
 <li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of the directory to search.</p></li>
 <li><p><strong>key</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Key of the attribute whose value is matched. Ignored if
 <code class="docutils literal notranslate"><span class="pre">all_keys</span></code> is True.</p></li>
-<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). A value matches
-when the pattern is found anywhere in it.</p></li>
+<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). The pattern
+must match the whole value: <code class="docutils literal notranslate"><span class="pre">&quot;test&quot;</span></code> doesn’t find
+<code class="docutils literal notranslate"><span class="pre">test_value</span></code>, but <code class="docutils literal notranslate"><span class="pre">&quot;test.*&quot;</span></code> does.</p></li>
 <li><p><strong>recursive</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Also search subdirectories.</p></li>
 <li><p><strong>all_keys</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Match the values of all attributes, not only
 <code class="docutils literal notranslate"><span class="pre">key</span></code>.</p></li>
@@ -2506,7 +2508,7 @@ file path and a dict of the matching attributes.</p>
 </dl>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">matches</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">find_xattr</span><span class="p">(</span><span class="s2">&quot;/pnfs/example.org/data&quot;</span><span class="p">,</span> <span class="s2">&quot;quality&quot;</span><span class="p">,</span>
-                            <span class="s2">&quot;^good$&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                            <span class="s2">&quot;good&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
 </dd></dl>
@@ -5046,8 +5048,9 @@ file has it, otherwise an empty list.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of the directory to search.</p></li>
-<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). A label matches
-when the pattern is found anywhere in it.</p></li>
+<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). The pattern
+must match the whole label: <code class="docutils literal notranslate"><span class="pre">&quot;test&quot;</span></code> doesn’t find
+<code class="docutils literal notranslate"><span class="pre">testlabel</span></code>, but <code class="docutils literal notranslate"><span class="pre">&quot;test.*&quot;</span></code> does.</p></li>
 <li><p><strong>recursive</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Also search subdirectories.</p></li>
 </ul>
 </dd>
@@ -5067,7 +5070,7 @@ path and the list of matching labels.</p>
 </dl>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">labels</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">find_label</span><span class="p">(</span><span class="s2">&quot;/pnfs/example.org/data&quot;</span><span class="p">,</span>
-                                      <span class="s2">&quot;^run-2026&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+                                      <span class="s2">&quot;run-2026.*&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">labels</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -5169,8 +5172,9 @@ have it.</p>
 <li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of the directory to search.</p></li>
 <li><p><strong>key</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Key of the attribute whose value is matched. Ignored if
 <code class="docutils literal notranslate"><span class="pre">all_keys</span></code> is True.</p></li>
-<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). A value matches
-when the pattern is found anywhere in it.</p></li>
+<li><p><strong>regex</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Regular expression (Python syntax). The pattern
+must match the whole value: <code class="docutils literal notranslate"><span class="pre">&quot;test&quot;</span></code> doesn’t find
+<code class="docutils literal notranslate"><span class="pre">test_value</span></code>, but <code class="docutils literal notranslate"><span class="pre">&quot;test.*&quot;</span></code> does.</p></li>
 <li><p><strong>recursive</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Also search subdirectories.</p></li>
 <li><p><strong>all_keys</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Match the values of all attributes, not only
 <code class="docutils literal notranslate"><span class="pre">key</span></code>.</p></li>
@@ -5192,7 +5196,7 @@ file path and a dict of the matching attributes.</p>
 </dl>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">matches</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">find_xattr</span><span class="p">(</span><span class="s2">&quot;/pnfs/example.org/data&quot;</span><span class="p">,</span> <span class="s2">&quot;quality&quot;</span><span class="p">,</span>
-                            <span class="s2">&quot;^good$&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                            <span class="s2">&quot;good&quot;</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
 </dd></dl>

@@ -255,10 +255,16 @@ dCache accepts the token too, if <code class="docutils literal notranslate"><spa
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findlabel</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">&gt;</span> <span class="n">testlabel</span>
 </pre></div>
 </div>
-<p>With <code class="docutils literal notranslate"><span class="pre">findlabel</span></code> you can also use regular expressions like:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findlabel</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">&gt;</span> <span class="s2">&quot;^test*&quot;</span>
+<p>This finds only files with exactly the label <code class="docutils literal notranslate"><span class="pre">testlabel</span></code>. With <code class="docutils literal notranslate"><span class="pre">findlabel</span></code> you can also use regular expressions. The
+expression must match the whole label, so use <code class="docutils literal notranslate"><span class="pre">.*</span></code> for “anything”. For example, to find labels that start with <code class="docutils literal notranslate"><span class="pre">test</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findlabel</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">&gt;</span> <span class="s2">&quot;test.*&quot;</span>
 </pre></div>
 </div>
+<p>or labels that contain <code class="docutils literal notranslate"><span class="pre">test</span></code> anywhere:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findlabel</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">&gt;</span> <span class="s2">&quot;.*test.*&quot;</span>
+</pre></div>
+</div>
+<p>Put the expression in quotes, so the shell doesn’t change it.</p>
 <p>[!WARNING]<br />
 Be aware that <strong>labels are not private</strong>:
 every user of the same dCache instance can see a label, together with
@@ -289,8 +295,8 @@ they are not shown to every user of the dCache instance.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findxattr</span> <span class="o">--</span><span class="nb">all</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">/</span> <span class="n">test_value</span>
 </pre></div>
 </div>
-<p>Also with <code class="docutils literal notranslate"><span class="pre">findxattr</span></code> regular expressions can be used:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findxattr</span> <span class="o">--</span><span class="nb">all</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">/</span> <span class="s2">&quot;^test*&quot;</span>
+<p>Also with <code class="docutils literal notranslate"><span class="pre">findxattr</span></code> regular expressions can be used. They must match the whole value:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">findxattr</span> <span class="o">--</span><span class="nb">all</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">/</span> <span class="s2">&quot;test.*&quot;</span>
 </pre></div>
 </div>
 </section>
