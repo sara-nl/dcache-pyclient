@@ -21,6 +21,7 @@ from ada.auth import (
     decode_jwt,
     decode_jwt_payload,
     decode_macaroon,
+    decode_macaroon_raw,
     describe_expiry,
     format_duration,
     get_public_ip,
@@ -332,6 +333,33 @@ def _macaroon(*caveats: str) -> str:
 
 def _before(seconds: int) -> str:
     return time.strftime("before:%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + seconds))
+
+
+class TestMacaroonSignature:
+    """The signature is hidden, but not caveats with that word in them (#126)."""
+
+    @pytest.mark.parametrize("path", [
+        "/data/signature",
+        "/data/Signatures/file",
+        "/data/signature file",
+        "/signature 1/file",
+    ])
+    def test_caveat_containing_signature_is_shown(self, path):
+        token = _macaroon(f"path:{path}", "activity:LIST")
+        assert decode_macaroon(token)["path"] == path
+        assert "0123456789abcdef" not in decode_macaroon_raw(token)
+
+    @pytest.mark.parametrize("signature", [
+        b"A" * 32,
+        b"A" * 10 + b"\n" + b"A" * 21,
+        b"A" * 10 + b"\r\x0b\x00\xff" + b"A" * 18,
+        b"\n" + b"A" * 30 + b"\n",
+    ])
+    def test_binary_signature_is_hidden_completely(self, signature):
+        """A real signature is binary, and may contain newlines."""
+        packets = b"0016location example\n0014cid path:/data\n002fsignature "
+        token = base64.urlsafe_b64encode(packets + signature + b"\n").decode()
+        assert decode_macaroon_raw(token) == "location example\n0014cid path:/data"
 
 
 class TestRepeatedCaveats:
