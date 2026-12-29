@@ -81,9 +81,16 @@ ada-cli <command> --help
 ```
 ada-cli --debug --tokenfile </path/to/token> --api <URL> whoami
 ```
-This shows the requests to the dCache API and the responses, and a traceback if there is an error. You can also use it
-when nothing is wrong, to see what ADA does. The debug output goes to stderr, so it doesn't mix with the normal output
-when you redirect that to a file.
+This shows:
+
+- which credentials ADA uses, and what a token allows (not the token itself);
+- the requests to the dCache API and the responses;
+- for `upload` and `download`: which servers are used, and every minute how many bytes have been transferred. If a
+  transfer hangs or fails, you can see after how many bytes;
+- a traceback if there is an error.
+
+You can also use it when nothing is wrong, to see what ADA does. The debug output goes to stderr, so it doesn't mix with
+the normal output when you redirect that to a file.
 
 ADA hides tokens and passwords in the debug output, but it does contain things like file names and your username. Check
 it before you share it, e.g. with your helpdesk.

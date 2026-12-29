@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import socket
 import threading
+import time
 
 import httpx
 import pytest
@@ -507,3 +509,113 @@ def test_extra_headers_still_sent_to_redirect_target(tmp_path):
 ])
 def test_origin(door, target, same):
     assert (_origin(door) == _origin(target)) is same
+
+
+# ---- Debug output (#11) ----
+
+
+class TestDebugOutput:
+    POOL = "https://pool.example.org:23512/data?dcache-http-uuid=s3cret"
+
+    @pytest.fixture(autouse=True)
+    def _debug(self, caplog):
+        caplog.set_level("DEBUG", logger="ada.webdav")
+
+    def _redirecting(self, answer):
+        def handler(request):
+            request.read()
+            if request.url.host == "door.example.org":
+                return httpx.Response(307, headers={"Location": self.POOL})
+            return answer(request)
+        return _client_with_transport(handler)
+
+    def test_upload(self, tmp_path, caplog):
+        _transfer(self._redirecting(_done), "upload", tmp_path)
+        messages = [re.sub(r"[\d.]+ (seconds|MB/s)", r"N \1", text) for text in caplog.messages]
+        assert messages == [
+            "PUT https://door.example.org/pnfs/data/file.txt (4 bytes)",
+            "Sent 4 of 4 bytes (100.0%) in N seconds (N MB/s)",
+            "Response: HTTP 307 Temporary Redirect",
+            "PUT https://pool.example.org:23512/data?<hidden> (4 bytes)",
+            "Sent 4 of 4 bytes (100.0%) in N seconds (N MB/s)",
+            "Response: HTTP 201 Created",
+        ]
+
+    def test_download(self, tmp_path, caplog):
+        _transfer(self._redirecting(_done), "download", tmp_path)
+        messages = [re.sub(r"[\d.]+ (seconds|MB/s)", r"N \1", text) for text in caplog.messages]
+        assert messages == [
+            "GET https://door.example.org/pnfs/data/file.txt",
+            "Response: HTTP 307 Temporary Redirect",
+            "GET https://pool.example.org:23512/data?<hidden>",
+            "Response: HTTP 200 OK",
+            "Received 4 of 4 bytes (100.0%) in N seconds (N MB/s)",
+        ]
+
+    def test_password_in_door_is_hidden(self, tmp_path, caplog):
+        client = _client_with_transport(_done, door="https://homer:s3cret@door.example.org")
+        _transfer(client, "download", tmp_path)
+        assert "s3cret" not in caplog.text
+
+    def test_upload_keeps_content_length(self, tmp_path):
+        # Without it, httpx would use chunked transfer encoding.
+        seen = []
+
+        def handler(request):
+            seen.append((request.headers, request.read()))
+            return httpx.Response(201)
+
+        _transfer(_client_with_transport(handler), "upload", tmp_path)
+        headers, body = seen[0]
+        assert headers["content-length"] == "4"
+        assert "transfer-encoding" not in headers
+        assert body == b"data"
+
+    def test_hanging_download_shows_the_byte(self, tmp_path, caplog, monkeypatch):
+        monkeypatch.setattr(webdav, "PROGRESS_INTERVAL", 0.05)
+
+        def content():
+            yield b"x" * 1000
+            time.sleep(0.2)
+            raise httpx.ReadTimeout("timed out")
+
+        def handler(request):
+            return httpx.Response(200, headers={"Content-Length": "4000"}, content=content())
+
+        with pytest.raises(AdaTransferError):
+            _transfer(_client_with_transport(handler), "download", tmp_path)
+        assert re.search(r"Received 1000 of 4000 bytes \(25.0%\), [\d.]+ MB/s", caplog.text)
+        assert "Received 1000 of 4000 bytes (25.0%), no progress in the last" in caplog.text
+        assert "Transfer stopped: Received 1000 of 4000 bytes (25.0%) in" in caplog.messages[-1]
+
+    def test_upload_waiting_for_the_answer(self, tmp_path, caplog, monkeypatch):
+        monkeypatch.setattr(webdav, "PROGRESS_INTERVAL", 0.05)
+
+        def handler(request):
+            request.read()
+            time.sleep(0.2)
+            return httpx.Response(201)
+
+        _transfer(_client_with_transport(handler), "upload", tmp_path)
+        assert "Sent 4 of 4 bytes (100.0%), waiting for dCache's answer" in caplog.text
+
+    def test_upload_counts_only_what_was_sent(self, tmp_path, caplog):
+        class Transport(httpx.BaseTransport):  # MockTransport reads everything first
+            def handle_request(self, request):
+                stream = iter(request.stream)
+                next(stream)
+                next(stream)  # the first part has been sent now, but not the second
+                raise httpx.WriteTimeout("timed out")
+
+        local = tmp_path / "big"
+        local.write_bytes(b"x" * 200_000)
+        client = _client_with_transport(_done)
+        client._client = httpx.Client(transport=Transport())
+        with pytest.raises(AdaTransferError):
+            client.upload(str(local), "/data/big")
+        assert "Transfer stopped: Sent 65536 of 200000 bytes (32.8%)" in caplog.messages[-1]
+
+    def test_no_thread_without_debug(self, tmp_path, caplog, monkeypatch):
+        caplog.set_level("INFO", logger="ada.webdav")
+        monkeypatch.setattr(webdav.threading, "Thread", None)
+        _transfer(_client_with_transport(_done), "upload", tmp_path)

@@ -678,6 +678,39 @@ def resolve_auth(
     raise AdaNoAuthMethodError(_NO_AUTH_METHOD_MESSAGE)
 
 
+# The claims of an OIDC token that matter for access to dCache. Others may
+# be personal, e.g. the user's name and email address.
+_LOGGED_CLAIMS = ("iss", "aud", "scope", "nbf", "exp")
+
+
+def log_auth(auth: AuthProvider) -> None:
+    """Log which credentials are used and what they allow, at debug level.
+
+    The credentials themselves are not logged.
+
+    Args:
+        auth: The authentication method.
+    """
+    if not logger.isEnabledFor(logging.DEBUG):
+        return
+    logger.debug("Authentication: %s", auth.describe())
+    if not isinstance(auth, TokenAuth):
+        return
+    try:
+        properties = auth.token_properties()
+        status = auth.expiry_status()
+    except AdaAuthError:
+        return  # validate() reports this
+    kind = "a macaroon"
+    if is_jwt(auth.token):
+        kind = "an OIDC token"
+        properties = [(key, value) for key, value in properties if key in _LOGGED_CLAIMS]
+    logger.debug(
+        "The token is %s (%s): %s", kind, status,
+        ", ".join(f"{key}: {value}" for key, value in properties),
+    )
+
+
 # JWT/OIDC token handling.
 
 # Decodes and inspects JWT tokens without requiring external libraries
@@ -1289,10 +1322,8 @@ def validate_token(
             cannot be decoded.
     """
     if is_jwt(token):
-        logger.debug("Token identified as JWT/OIDC (%s)", source)
         _validate_jwt(token, source, command)
     elif is_macaroon(token):
-        logger.debug("Token identified as Macaroon (%s)", source)
         _validate_macaroon(token, source, command)
     else:
         raise _unknown_token_format_error(source)

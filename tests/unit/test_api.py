@@ -7,7 +7,12 @@ import pytest
 
 from ada.api import DcacheAPI, _Client
 from ada.auth import TokenAuth
-from ada.exceptions import AdaAPIAddressError, AdaForbiddenError, AdaNotFoundError
+from ada.exceptions import (
+    AdaAPIAddressError,
+    AdaAuthenticationError,
+    AdaForbiddenError,
+    AdaNotFoundError,
+)
 from ada.utils import encode_path
 
 BASE_URL = "https://dcache.example.org:22880/api/v1"
@@ -380,3 +385,31 @@ class TestNotTls:
         api = _tls_failing_api(make_jwt_token, _ssl_error(reason="WRONG_VERSION_NUMBER"))
         with pytest.raises(httpx.ConnectError):
             api.get_absolute("https://dcache.example.org:22880/scripts/config.js")
+
+
+class TestDebugOutput:
+    """What a helpdesk needs to know about a response (#11)."""
+
+    @staticmethod
+    def _get(make_jwt_token, response, caplog):
+        caplog.set_level("DEBUG", logger="ada.api")
+        api = DcacheAPI(BASE_URL, auth=TokenAuth(make_jwt_token()), debug=True)
+        api._client = httpx.Client(transport=httpx.MockTransport(lambda request: response))
+        try:
+            api.get("user")
+        except AdaAuthenticationError:
+            pass
+        return caplog.messages
+
+    def test_reason_of_401(self, make_jwt_token, caplog):
+        reason = b"macaroon login denied: IP caveat"
+        messages = self._get(
+            make_jwt_token, httpx.Response(401, extensions={"reason_phrase": reason}), caplog)
+        assert messages == [
+            f"GET {BASE_URL}/user",
+            "Response: HTTP 401 macaroon login denied: IP caveat: (empty)",
+        ]
+
+    def test_long_response_is_cut_off(self, make_jwt_token, caplog):
+        messages = self._get(make_jwt_token, httpx.Response(200, text="x" * 600), caplog)
+        assert messages[-1] == f"Response: HTTP 200 OK: {'x' * 500}... (600 characters in total)"
