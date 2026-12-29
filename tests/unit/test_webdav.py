@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import socket
+import threading
+
 import httpx
 import pytest
 
-from ada.auth import TokenAuth, TokenFileAuth
+from ada import webdav
+from ada.auth import NetrcAuth, TokenAuth, TokenFileAuth
 from ada.exceptions import AdaAPIError, AdaTransferError
 from ada.webdav import (
     WebdavClient,
     _door_from_config_js,
     _door_from_doors_api,
     _door_from_tokenfile,
+    _origin,
     discover_webdav_door,
 )
 
@@ -169,8 +174,8 @@ class TestDiscoverWebdavDoor:
 # ---- WebdavClient ----
 
 
-def _client_with_transport(handler, **kwargs) -> WebdavClient:
-    client = WebdavClient(door="https://door.example.org", auth=TokenAuth("tok"), **kwargs)
+def _client_with_transport(handler, auth=None, door="https://door.example.org", **kwargs) -> WebdavClient:
+    client = WebdavClient(door=door, auth=auth or TokenAuth("tok"), **kwargs)
     client._client = httpx.Client(
         transport=httpx.MockTransport(handler), follow_redirects=False
     )
@@ -316,3 +321,204 @@ class TestWebdavClientDownload:
         client = _client_with_transport(handler)
         with pytest.raises(AdaTransferError, match="insecure redirect"):
             client.download("/pnfs/data/file.txt", str(local))
+
+
+# ---- Timeouts and dead connections ----
+
+
+class TestTimeouts:
+    @pytest.mark.parametrize("size, minutes", [(0, 10), (5e9, 11), (100e9, 30)])
+    def test_large_uploads_get_more_time_for_the_answer(self, size, minutes):
+        timeout = webdav._upload_timeout(size)
+        assert timeout.read == pytest.approx(minutes * 60)
+        assert timeout.write == 30
+
+    @pytest.mark.parametrize("method, read", [("upload", 600), ("download", 300)])
+    def test_requests_have_timeouts(self, tmp_path, method, read):
+        client = WebdavClient(door="https://door.example.org", auth=TokenAuth("tok"))
+        timeouts = []
+
+        def handler(request):
+            timeouts.append(request.extensions["timeout"])
+            return _done(request)
+
+        client._client._transport = httpx.MockTransport(handler)
+        _transfer(client, method, tmp_path)
+        assert timeouts[0]["read"] == pytest.approx(read, abs=1)
+        assert timeouts[0]["write"] == timeouts[0]["connect"] == 30
+
+    @pytest.mark.parametrize("error, message", [
+        (httpx.WriteTimeout("timed out"), "no data could be sent for 30 seconds"),
+        (httpx.ReadTimeout("timed out"), "no answer from dCache within 10 minutes.*may have arrived"),
+        (httpx.ReadError("[Errno 110] Connection timed out"), "connection was lost.*may have arrived"),
+    ])
+    def test_upload_error(self, tmp_path, error, message):
+        def handler(request):
+            raise error
+
+        with pytest.raises(AdaTransferError, match=message) as exc_info:
+            _transfer(_client_with_transport(handler), "upload", tmp_path)
+        advised = "ada-cli upload --verify-checksum" in str(exc_info.value)
+        assert advised is not isinstance(error, httpx.WriteTimeout)
+
+    @pytest.mark.parametrize("error, message", [
+        (httpx.ReadTimeout("timed out"), "no data arrived for 5 minutes"),
+        (httpx.ReadError("[Errno 110] Connection timed out"), "connection was lost"),
+    ])
+    @pytest.mark.parametrize("data_received", [False, True])
+    def test_download_error(self, tmp_path, error, message, data_received):
+        def content():
+            yield b"first part"
+            raise error
+
+        def handler(request):
+            if data_received:
+                return httpx.Response(200, content=content())
+            raise error
+
+        with pytest.raises(AdaTransferError, match=message) as exc_info:
+            _transfer(_client_with_transport(handler), "download", tmp_path)
+        assert ("is incomplete" in str(exc_info.value)) is data_received
+
+    def test_connect_error_is_passed_on(self, tmp_path):
+        def handler(request):
+            raise httpx.ConnectError("refused")
+
+        with pytest.raises(httpx.ConnectError):
+            _transfer(_client_with_transport(handler), "upload", tmp_path)
+
+    def test_silent_server(self, tmp_path, monkeypatch):
+        """With a real connection: the server takes the file but never answers."""
+        monkeypatch.setattr(webdav, "getproxies", dict)
+        monkeypatch.setattr(webdav, "UPLOAD_ANSWER_TIMEOUT", 0.3)
+        done = threading.Event()
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            def accept():
+                connection, _ = server.accept()
+                with connection:
+                    connection.recv(65536)
+                    done.wait(10)
+
+            thread = threading.Thread(target=accept)
+            thread.start()
+            client = WebdavClient(
+                door=f"http://127.0.0.1:{server.getsockname()[1]}", auth=TokenAuth("tok"))
+            try:
+                with pytest.raises(AdaTransferError, match="no answer from dCache"):
+                    _transfer(client, "upload", tmp_path)
+            finally:
+                done.set()
+                thread.join()
+                client.close()
+
+
+class TestKeepalive:
+    def test_options_are_accepted_by_the_system(self):
+        with socket.socket() as sock:
+            for option in webdav._keepalive_options():
+                sock.setsockopt(*option)
+            assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) != 0
+
+    def test_used_with_tls_settings(self, monkeypatch):
+        monkeypatch.setattr(webdav, "getproxies", dict)
+        seen = {}
+        monkeypatch.setattr(httpx, "HTTPTransport", lambda **kwargs: seen.update(kwargs))
+        webdav._transport_kwargs({"verify": False})
+        assert seen == {"verify": False, "socket_options": webdav._keepalive_options()}
+
+    def test_proxy_from_environment_still_works(self, monkeypatch):
+        # httpx ignores the proxy settings when it gets its own transport
+        monkeypatch.setattr(webdav, "getproxies", lambda: {"https": "http://proxy.example.org"})
+        assert webdav._transport_kwargs({"verify": False}) == {"verify": False}
+
+
+# ---- Credentials only to the door ----
+
+
+def _token_auth(tmp_path):
+    return TokenAuth("secret-token")
+
+
+def _netrc_auth(tmp_path):
+    netrc = tmp_path / "netrc"
+    netrc.write_text("machine api.example.org login alice password secret-password\n")
+    netrc.chmod(0o600)
+    return NetrcAuth(str(netrc), hostname="api.example.org")
+
+
+def _transfer(client, method, tmp_path, extra_headers=None):
+    if method == "upload":
+        local = tmp_path / "file.txt"
+        local.write_bytes(b"data")
+        client.upload(str(local), "/pnfs/data/file.txt", extra_headers=extra_headers)
+    else:
+        client.download("/pnfs/data/file.txt", str(tmp_path / "out.txt"))
+
+
+def _done(request):
+    return httpx.Response(201 if request.method == "PUT" else 200, content=b"data")
+
+
+@pytest.mark.parametrize("method", ["upload", "download"])
+@pytest.mark.parametrize("make_auth", [_token_auth, _netrc_auth], ids=["token", "netrc"])
+class TestCredentialsOnlyToDoor:
+    @pytest.mark.parametrize("target", [
+        "https://pool.example.org:23512/file.txt?dcache-http-uuid=abc",
+        "https://door.example.org:23512/file.txt",  # same host, other port
+        "https://pool.example.org/file.txt",
+    ])
+    def test_not_sent_to_redirect_target(self, method, make_auth, tmp_path, target):
+        seen = []
+
+        def handler(request):
+            seen.append((str(request.url), request.headers.get("Authorization")))
+            if request.url.host == "door.example.org" and request.url.port is None:
+                return httpx.Response(307, headers={"Location": target})
+            return _done(request)
+
+        _transfer(_client_with_transport(handler, auth=make_auth(tmp_path)), method, tmp_path)
+        assert [url for url, _ in seen] == ["https://door.example.org/pnfs/data/file.txt", target]
+        assert seen[0][1] is not None
+        assert seen[1][1] is None
+
+    def test_sent_again_when_redirected_back_to_door(self, method, make_auth, tmp_path):
+        seen = []
+
+        def handler(request):
+            seen.append((request.url.path, request.headers.get("Authorization")))
+            if request.url.host == "pool.example.org":
+                return httpx.Response(307, headers={"Location": "https://door.example.org/again"})
+            if request.url.path == "/pnfs/data/file.txt":
+                return httpx.Response(307, headers={"Location": "https://pool.example.org/file.txt"})
+            return _done(request)
+
+        _transfer(_client_with_transport(handler, auth=make_auth(tmp_path)), method, tmp_path)
+        assert [path for path, _ in seen] == ["/pnfs/data/file.txt", "/file.txt", "/again"]
+        assert [auth is not None for _, auth in seen] == [True, False, True]
+
+
+def test_extra_headers_still_sent_to_redirect_target(tmp_path):
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers)
+        if request.url.host == "door.example.org":
+            return httpx.Response(307, headers={"Location": "https://pool.example.org/file.txt"})
+        return _done(request)
+
+    client = _client_with_transport(handler)
+    _transfer(client, "upload", tmp_path, extra_headers={"Content-MD5": "abc"})
+    assert seen[1]["Content-MD5"] == "abc"
+    assert "Authorization" not in seen[1]
+
+
+@pytest.mark.parametrize("door, target, same", [
+    ("https://door.example.org", "https://door.example.org:443/x", True),
+    ("https://door.example.org:443", "https://DOOR.example.org/x", True),
+    ("https://door.example.org:2880", "https://door.example.org:2880/x?y=1", True),
+    ("https://door.example.org", "https://door.example.org:2880/x", False),
+    ("https://door.example.org", "https://pool.example.org/x", False),
+    ("https://door.example.org", "http://door.example.org/x", False),
+])
+def test_origin(door, target, same):
+    assert (_origin(door) == _origin(target)) is same

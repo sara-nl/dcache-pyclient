@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from ada.exceptions import AdaConfigError, AdaSecurityError
+from ada.exceptions import AdaConfigError
 from ada.utils import check_config_permissions
 
 logger = logging.getLogger("ada.config")
@@ -49,6 +49,10 @@ class AdaConfig:
     #: Netrc file with a username and password (``netrcfile``,
     #: ``$ada_netrcfile``).
     netrcfile: Optional[str] = None
+    #: Default IP addresses and/or subnets for the IP caveat of new
+    #: macaroons, comma-separated (``macaroon_ip``, ``$ada_macaroon_ip``).
+    #: E.g. set by a sysadmin in ``/etc/ada.conf`` on a shared system.
+    macaroon_ip: Optional[str] = None
     #: Extra curl options of the Bash version. Not read from config
     #: files, and not used.
     curl_options: list[str] = field(default_factory=list)
@@ -56,8 +60,10 @@ class AdaConfig:
     def validate(self) -> None:
         """Check the configuration, and remove a trailing ``/`` from the API URL.
 
-        Logs a warning if the API URL does not end with ``/api/v1`` or
-        ``/api/v2``.
+        An API URL that doesn't end with ``/api/v1`` or ``/api/v2`` is
+        accepted, e.g. for a REST API behind a proxy; if dCache then
+        answers with 403 or 404, DcacheAPI explains that the address is
+        probably wrong.
 
         Raises:
             AdaConfigError: If the API URL is set but does not start with
@@ -70,12 +76,6 @@ class AdaConfig:
                 raise AdaConfigError(
                     f"API address must start with 'https://'. Got: {api}"
                 )
-            if not re.search(r"/api/v[12]$", api):
-                logger.warning(
-                    "API address '%s' does not end with '/api/v1' or '/api/v2'. "
-                    "This may cause errors.",
-                    api,
-                )
 
 
 def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
@@ -85,7 +85,8 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     file only needs to set the values it wants to override. Then the
     environment variables (``ada_api``, ``ada_debug``,
     ``ada_channel_timeout``, ``ada_igtf``, ``ada_tokenfile``,
-    ``ada_tokenclient``, ``ada_netrcfile``) override the files.
+    ``ada_tokenclient``, ``ada_netrcfile``, ``ada_macaroon_ip``)
+    override the files.
 
     Args:
         paths: Config files to read, highest precedence first. Files
@@ -107,11 +108,7 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     for path_str in reversed(search_paths):
         path = Path(path_str).expanduser()
         if path.is_file():
-            try:
-                check_config_permissions(str(path))
-            except AdaSecurityError:
-                logger.warning("Skipping config file with insecure permissions: %s", path)
-                raise
+            check_config_permissions(str(path))
             _load_config_file(config, path)
 
     _apply_env_vars(config)
@@ -176,6 +173,8 @@ def _apply_config_value(config: AdaConfig, key: str, value: str) -> None:
         config.tokenclient = value
     elif key == "netrcfile":
         config.netrcfile = value
+    elif key == "macaroon_ip":
+        config.macaroon_ip = value
 
 
 def _apply_env_vars(config: AdaConfig) -> None:
@@ -197,3 +196,5 @@ def _apply_env_vars(config: AdaConfig) -> None:
             config.tokenclient = v
     if v := os.environ.get("ada_netrcfile"):
         config.netrcfile = v
+    if v := os.environ.get("ada_macaroon_ip"):
+        config.macaroon_ip = v

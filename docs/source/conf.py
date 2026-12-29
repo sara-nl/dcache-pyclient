@@ -40,6 +40,7 @@ intersphinx_mapping = {'python': ('https://docs.python.org/3', None)}
 # qualified, and re.error is called re.PatternError in the Python docs.
 nitpick_ignore = [
     ('py:class', 'httpx.Response'),
+    ('py:class', 'httpx.Client'),
     ('py:class', 'Path'),
     ('py:exc', 're.error'),
 ]

@@ -10,10 +10,13 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from ada.config import AdaConfig
 from ada.exceptions import AdaAuthError, AdaTokenExpiredError, AdaTokenPermissionError
 from ada.auth import (
     AuthProvider,
+    NetrcAuth,
     TokenAuth,
+    bearer_token_from_env,
     check_ip_caveat,
     decode_jwt,
     decode_jwt_payload,
@@ -201,7 +204,7 @@ class TestDecodeMacaroonRealWorldFormat:
         token = self._make_real_style_macaroon(
             before=before, home="/x", activity="LIST", ip="203.0.113.5"
         )
-        assert TokenAuth(token).expiry_status().startswith("valid")
+        assert TokenAuth(token).expiry_status().startswith("not expired")
 
 
 class TestFormatDuration:
@@ -224,7 +227,7 @@ class TestDescribeExpiry:
 
     def test_valid_token(self):
         result = describe_expiry(int(time.time()) + 3600)
-        assert result.startswith("valid, expires in")
+        assert result.startswith("not expired, expires in")
 
     def test_expired_token(self):
         result = describe_expiry(int(time.time()) - 100)
@@ -241,7 +244,7 @@ class TestDescribeExpiry:
 class TestTokenAuthExpiryStatus:
     def test_valid_jwt(self, make_jwt_token):
         token = make_jwt_token(exp_offset=3600)
-        assert TokenAuth(token).expiry_status().startswith("valid")
+        assert TokenAuth(token).expiry_status().startswith("not expired")
 
     def test_expired_jwt_does_not_raise(self, make_jwt_token):
         token = make_jwt_token(exp_offset=-100)
@@ -250,7 +253,7 @@ class TestTokenAuthExpiryStatus:
     def test_valid_macaroon(self, make_macaroon_token):
         before = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600))
         token = make_macaroon_token(before=before)
-        assert TokenAuth(token).expiry_status().startswith("valid")
+        assert TokenAuth(token).expiry_status().startswith("not expired")
 
     def test_expired_macaroon_does_not_raise(self, make_macaroon_token):
         before = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 100))
@@ -317,6 +320,76 @@ class TestIpCaveatStatus:
                 return "none"
 
         assert _NoTokenAuth().ip_caveat_status() is None
+
+
+def _macaroon(*caveats: str) -> str:
+    """A macaroon with these caveats, in this order, in dCache's V1 format."""
+    packets = ["location test-macaroon", "identifier abcdefgh",
+               *(f"cid {caveat}" for caveat in caveats), "signature 0123456789abcdef"]
+    text = "".join(f"{len(packet) + 5:04x}{packet}\n" for packet in packets)
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def _before(seconds: int) -> str:
+    return time.strftime("before:%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + seconds))
+
+
+class TestRepeatedCaveats:
+    """A macaroon can have several caveats of a kind; dCache applies them all (#118)."""
+
+    @pytest.mark.parametrize("name, values", [
+        ("before", ["2030-12-31T23:59:59Z", "2030-12-10T12:00:00Z"]),
+        ("ip", ["203.0.113.0/24", "203.0.113.5"]),
+        ("activity", ["DOWNLOAD,LIST,STAGE", "DOWNLOAD,LIST"]),
+        ("path", ["/users/onno", "/project"]),
+    ])
+    def test_all_shown_in_order(self, name, values):
+        token = _macaroon("iid:xxxxx", *(f"{name}:{value}" for value in values))
+        assert TokenAuth(token).token_properties() == [
+            ("location", "test-macaroon"), ("identifier", "abcdefgh"), ("iid", "xxxxx"),
+            *((name, value) for value in values),
+        ]
+        # The dict of the public API can hold only one.
+        assert TokenAuth(token).view_token()[name] == values[0]
+
+    @pytest.mark.parametrize("offsets", [(7200, -3600), (-3600, 7200), (7200, -3600, 9000)])
+    def test_earliest_expiry_counts(self, offsets):
+        auth = TokenAuth(_macaroon(*map(_before, offsets)))
+        assert auth.expiry_status().startswith("expired 1h")
+        with pytest.raises(AdaTokenExpiredError):
+            auth.validate()
+
+    def test_time_in_a_path_is_not_an_expiry(self):
+        token = _macaroon(_before(7200), "path:/data/before:2020-01-01T00:00:00Z")
+        TokenAuth(token).validate()
+
+    @pytest.mark.parametrize("caveats, allowed", [
+        ([], True),
+        (["activity:LIST,STAGE"], True),
+        (["activity:DOWNLOAD,LIST,STAGE", "activity:LIST,STAGE"], True),
+        (["activity:DOWNLOAD,LIST,STAGE", "activity:DOWNLOAD,LIST"], False),
+        (["activity:DOWNLOAD,LIST", "path:/data/STAGE"], False),
+        (["path:/data/activity:LIST"], True),
+    ])
+    def test_stage_needs_every_activity_caveat(self, caveats, allowed):
+        auth = TokenAuth(_macaroon(_before(7200), *caveats))
+        if allowed:
+            auth.validate(command="stage")
+        else:
+            with pytest.raises(AdaTokenPermissionError, match="STAGE activity"):
+                auth.validate(command="stage")
+
+    @pytest.mark.parametrize("ips, expected", [
+        (["203.0.113.0/24", "203.0.113.5"], "IPv4 (203.0.113.5) matches."),
+        (["203.0.113.0/24", "10.0.0.0/8"], "IPv4 (203.0.113.5) does not match 10.0.0.0/8."),
+        (["10.0.0.0/8", "203.0.113.0/24"], "IPv4 (203.0.113.5) does not match 10.0.0.0/8."),
+        (["10.0.0.0/8", "192.0.2.1"],
+         "IPv4 (203.0.113.5) does not match 10.0.0.0/8 and 192.0.2.1."),
+    ])
+    def test_ip_must_match_every_caveat(self, ips, expected):
+        token = _macaroon(*(f"ip:{ip}" for ip in ips))
+        with patch("ada.auth.get_public_ip", side_effect=lambda v: "203.0.113.5" if v == 4 else None):
+            assert TokenAuth(token).ip_caveat_status() == expected
 
 
 class TestCheckIpCaveat:
@@ -447,3 +520,62 @@ class TestResolveAuthNothingSpecified:
         assert message.startswith("No authentication method specified")
         for option in ("--tokenfile", "$BEARER_TOKEN", "--tokenclient", "--netrc", "--proxy"):
             assert option in message
+
+
+EMPTY_BEARER_TOKENS = ["", "   ", "\n", "\t \n"]
+
+
+class TestEmptyBearerToken:
+    """An empty $BEARER_TOKEN is refused, not ignored (#102)."""
+
+    @pytest.fixture
+    def netrcfile(self, tmp_path):
+        path = tmp_path / "netrc"
+        path.write_text("machine dcache.example.org login user password secret\n")
+        path.chmod(0o600)
+        return str(path)
+
+    @pytest.mark.parametrize("value", EMPTY_BEARER_TOKENS)
+    def test_refused_without_other_method(self, monkeypatch, value):
+        monkeypatch.setenv("BEARER_TOKEN", value)
+        with pytest.raises(AdaAuthError, match=r"\$BEARER_TOKEN is set, but empty"):
+            resolve_auth()
+
+    @pytest.mark.parametrize("value", EMPTY_BEARER_TOKENS)
+    def test_no_fallback_to_environment_or_config(self, monkeypatch, netrcfile, value):
+        # Silently using another method could mean a token with other permissions.
+        monkeypatch.setenv("BEARER_TOKEN", value)
+        monkeypatch.setenv("ada_netrcfile", netrcfile)
+        config = AdaConfig(netrcfile=netrcfile)
+        with pytest.raises(AdaAuthError, match=r"\$BEARER_TOKEN is set, but empty"):
+            resolve_auth(config=config)
+
+    def test_explicit_arguments_still_win(self, monkeypatch, netrcfile):
+        monkeypatch.setenv("BEARER_TOKEN", "")
+        assert isinstance(resolve_auth(token="tok"), TokenAuth)
+        assert isinstance(resolve_auth(netrc=netrcfile), NetrcAuth)
+
+    def test_unset_is_not_an_error(self, monkeypatch, netrcfile):
+        monkeypatch.delenv("BEARER_TOKEN", raising=False)
+        monkeypatch.delenv("ada_tokenfile", raising=False)
+        monkeypatch.delenv("ada_tokenclient", raising=False)
+        monkeypatch.setenv("ada_netrcfile", netrcfile)
+        assert isinstance(resolve_auth(), NetrcAuth)
+
+    def test_token_is_used(self, monkeypatch):
+        monkeypatch.setenv("BEARER_TOKEN", "tok")
+        auth = resolve_auth()
+        assert isinstance(auth, TokenAuth)
+        assert auth.token == "tok"
+        assert auth.source == "$BEARER_TOKEN"
+
+    @pytest.mark.parametrize("value", EMPTY_BEARER_TOKENS)
+    def test_required_and_empty(self, monkeypatch, value):
+        monkeypatch.setenv("BEARER_TOKEN", value)
+        with pytest.raises(AdaAuthError, match=r"\$BEARER_TOKEN is set, but empty"):
+            bearer_token_from_env(required=True)
+
+    def test_required_and_unset(self, monkeypatch):
+        monkeypatch.delenv("BEARER_TOKEN", raising=False)
+        with pytest.raises(AdaAuthError, match=r"--token was specified, but .* is not set"):
+            bearer_token_from_env(required=True)
