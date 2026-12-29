@@ -15,8 +15,7 @@ application/macaroon-revocation``. See the dCache User Guide, chapter
 
 This module also has helpers for the CLI: :func:`macaroon_warnings`,
 :func:`write_tokenfile`, :func:`log_macaroon`,
-:func:`read_macaroon_text`, :func:`rename_revoked_tokenfile` and
-:func:`log_revocation`. The library itself never prints warnings or
+:func:`rename_revoked_tokenfile` and :func:`log_revocation`. The library itself never prints warnings or
 writes files.
 """
 from __future__ import annotations
@@ -31,7 +30,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -1047,47 +1046,6 @@ def log_macaroon(result: MacaroonResult, logfile: Optional[str] = None) -> Path:
         "properties": result.properties,
     }
     return _append_log(entry, logfile)
-
-
-def read_macaroon_text(text: str) -> tuple[str, Optional[str]]:
-    """Find a macaroon in a tokenfile, a link or a bare macaroon.
-
-    Also finds an OIDC token: the kind of token is not checked.
-
-    Args:
-        text: The content of a tokenfile (rclone config format, with a
-            ``bearer_token`` line and optionally a ``url`` line), a link
-            with ``?authz=<macaroon>``, or the macaroon itself.
-
-    Returns:
-        The macaroon, and the WebDAV door from the ``url`` line or the
-        link (None if there is none).
-
-    Raises:
-        AdaValidationError: If there is no token in the text.
-    """
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    door = None
-    for line in lines:
-        key, _, value = line.partition("=")
-        if key.strip() == "url" and value.strip():
-            door = value.strip().rstrip("/")
-    for line in lines:
-        key, _, value = line.partition("=")
-        if key.strip() == "bearer_token":
-            if not value.strip():
-                raise AdaValidationError("The bearer_token in the tokenfile is empty.")
-            return value.strip(), door
-    if not lines:
-        raise AdaValidationError("No token found: the input is empty.")
-    first = lines[0]
-    if "://" in first:
-        parts = urlsplit(first)
-        tokens = parse_qs(parts.query).get("authz")
-        if not tokens:
-            raise AdaValidationError("The link has no token (no '?authz=...').")
-        return tokens[0].strip(), f"{parts.scheme}://{parts.netloc}"
-    return first, door
 
 
 def revoked_tokenfile_name(path: Path) -> Path:

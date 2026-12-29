@@ -16,9 +16,8 @@ from ada.auth import (
     TokenAuth,
     TokenFileAuth,
     bearer_token_from_env,
-    is_jwt,
     is_macaroon,
-    no_token_message,
+    read_token_text,
     resolve_auth,
 )
 from ada.client import AdaClient
@@ -39,11 +38,9 @@ from ada.services.macaroon import (
     log_macaroon,
     log_revocation,
     macaroon_warnings,
-    read_macaroon_text,
     rename_revoked_tokenfile,
     write_tokenfile,
 )
-from ada.utils import check_file_permissions
 from ada.cli.errors import hide_credentials
 from ada.cli.formatters import format_longlist, format_quota, format_space, format_space_groups, format_stat
 
@@ -245,10 +242,8 @@ def viewtoken(parsed_args) -> None:
                 "Give either the file with the token to view, or an "
                 "authentication option such as --tokenfile, not both."
             )
-        token, _, path = _read_token_argument(parsed_args.file, "token")
-        # Only now: a file without a token may be readable by others.
-        if path:
-            check_file_permissions(str(path))
+        token, _, path = _read_token_argument(
+            parsed_args.file, "token", check_permissions=True)
         auth = TokenAuth(token, source=f"file: {path}" if path else "stdin")
     else:
         try:
@@ -654,7 +649,7 @@ def quota(parsed_args) -> None:
 
 
 def _read_token_argument(
-    source: str, kind: str
+    source: str, kind: str, check_permissions: bool = False
 ) -> tuple[str, Optional[str], Optional[Path]]:
     """Read a token from a FILE argument.
 
@@ -664,17 +659,21 @@ def _read_token_argument(
     Args:
         source: The file name, or ``-`` for stdin.
         kind: What to call the token, e.g. ``"macaroon"``.
+        check_permissions: Refuse a file with a token that other users
+            can read or change, as ``--tokenfile`` does.
 
     Returns:
         The token, the WebDAV door if the text has one, and the path of
         the file (None for stdin).
     """
     text, path = _read_file_or_stdin(source, kind)
-    token, door = read_macaroon_text(text)
-    if not (is_jwt(token) or is_macaroon(token)):
-        where = f"file '{path}'" if path else "the input"
-        raise AdaValidationError(no_token_message(where, kind))
-    return token, door, path
+    found = read_token_text(
+        text,
+        f"file '{path}'" if path else "the input",
+        kind,
+        check_permissions=str(path) if path and check_permissions else None,
+    )
+    return found.token, found.door, path
 
 
 def _read_file_or_stdin(source: str, kind: str) -> tuple[str, Optional[Path]]:

@@ -108,6 +108,10 @@ The file can be:
 - a text file with a link that contains the token
   (`https://...?authz=...`).
 
+ADA refuses a file with more than one token, e.g. an rclone config file
+with several remotes, because it can't know which one you mean. Copy the
+remote that you want to use to its own file.
+
 Other users of the system must not be able to read or change the file:
 ADA refuses such a file, and tells you how to fix it with `chmod`. Use
 `ada-cli viewtoken -` to paste the token, or to read it from a
