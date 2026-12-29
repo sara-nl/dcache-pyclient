@@ -124,6 +124,7 @@
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.bearer_token_from_env"><code class="docutils literal notranslate"><span class="pre">bearer_token_from_env()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.resolve_auth"><code class="docutils literal notranslate"><span class="pre">resolve_auth()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.auth.log_auth"><code class="docutils literal notranslate"><span class="pre">log_auth()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.is_jwt"><code class="docutils literal notranslate"><span class="pre">is_jwt()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.decode_jwt_payload"><code class="docutils literal notranslate"><span class="pre">decode_jwt_payload()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.decode_jwt"><code class="docutils literal notranslate"><span class="pre">decode_jwt()</span></code></a></li>
@@ -386,6 +387,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.SEND_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">SEND_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.DOWNLOAD_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">DOWNLOAD_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.UPLOAD_ANSWER_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">UPLOAD_ANSWER_TIMEOUT</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.PROGRESS_INTERVAL"><code class="docutils literal notranslate"><span class="pre">PROGRESS_INTERVAL</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.discover_webdav_door"><code class="docutils literal notranslate"><span class="pre">discover_webdav_door()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.WebdavClient"><code class="docutils literal notranslate"><span class="pre">WebdavClient</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#ada.webdav.WebdavClient.url_for"><code class="docutils literal notranslate"><span class="pre">WebdavClient.url_for()</span></code></a></li>
@@ -1678,6 +1680,18 @@ host name (for netrc) and the <code class="docutils literal notranslate"><span c
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider">AuthProvider</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.auth.log_auth">
+<span class="sig-prename descclassname"><span class="pre">ada.auth.</span></span><span class="sig-name descname"><span class="pre">log_auth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">auth</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.log_auth" title="Link to this definition"></a></dt>
+<dd><p>Log which credentials are used and what they allow, at debug level.</p>
+<p>The credentials themselves are not logged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>auth</strong> (<a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider"><em>AuthProvider</em></a>) – The authentication method.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -4483,6 +4497,12 @@ for both.</p>
 <dd><p>Seconds to wait for dCache’s answer when all data of an upload has
 been sent. Some pools read the whole file again to compute the
 checksum before dCache answers, so large files get more time.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.webdav.PROGRESS_INTERVAL">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">PROGRESS_INTERVAL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">60.0</span></span><a class="headerlink" href="#ada.webdav.PROGRESS_INTERVAL" title="Link to this definition"></a></dt>
+<dd><p>Seconds between two progress messages in the debug output.</p>
 </dd></dl>
 
 <dl class="py function">
