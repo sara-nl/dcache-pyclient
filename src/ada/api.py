@@ -133,9 +133,6 @@ def build_ssl_kwargs(auth: AuthProvider, verify: bool) -> dict[str, Any]:
     return kwargs
 
 
-# The path of dCache's REST API; see DcacheAPI._api_path_error.
-_API_PATH = re.compile(r"/api/v[12]$")
-
 # Reasons OpenSSL gives when the server doesn't answer with TLS, e.g.
 # because it's a GridFTP door (which sends "220 ..." first), an xrootd
 # door (which closes the connection), or a plain HTTP server. Which one
@@ -187,6 +184,104 @@ class _Client(httpx.Client):
             if error is None:
                 raise
             raise error from exc
+
+
+def _api_from_well_known(client: httpx.Client, url: httpx.URL, used: str) -> str:
+    """Ask a dCache service where the instance's REST API is.
+
+    Sites in WLCG publish their tape REST API on their WebDAV doors
+    in ``/.well-known/wlcg-tape-rest-api``, e.g. ``{"endpoints":
+    [{"uri": "https://dcache.example.org:3880/api/v1/tape", ...}]}``;
+    without ``/tape``, that's the REST API. Other doors (e.g. S3)
+    and most other sites don't publish it; then the user gets the
+    general hint. The request is sent without a token or password.
+
+    Args:
+        client: The HTTP client to use.
+        url: A URL on the server to ask.
+        used: The API address that is already used.
+
+    Returns:
+        The REST API address, or an empty string if it can't be
+        found, is the address already used, or is dCache's example
+        (``example.org``).
+    """
+    well_known = f"{url.scheme}://{url.netloc.decode()}/.well-known/wlcg-tape-rest-api"
+    try:
+        response = client.get(well_known, timeout=10.0)
+        logger.debug("Asked %s for the REST API address: %d %s",
+                     well_known, response.status_code, response.reason_phrase)
+        data = response.json() if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.debug("Could not read %s: %s", well_known, exc)
+        return ""
+    endpoints = data.get("endpoints") if isinstance(data, dict) else None
+    if not endpoints:
+        logger.debug("%s lists no endpoints", well_known)
+    for endpoint in endpoints if isinstance(endpoints, list) else []:
+        uri = endpoint.get("uri") if isinstance(endpoint, dict) else None
+        if not isinstance(uri, str) or not uri.rstrip("/").endswith("/tape"):
+            logger.debug("Skipping endpoint %r: not a tape REST API", uri)
+            continue
+        api = uri.rstrip("/")[: -len("/tape")]
+        host = httpx.URL(api).host
+        if host == "example.org" or host.endswith(".example.org"):
+            logger.debug("Skipping endpoint %s: dCache's example, not "
+                         "configured by the admin", uri)
+            continue
+        if httpx.URL(api) == httpx.URL(used):
+            logger.debug("Skipping endpoint %s: that's the API address "
+                         "already used", uri)
+            continue
+        logger.debug("Found REST API address %s in %s", api, well_known)
+        return api
+    return ""
+
+
+def api_path_error(
+    error: AdaAPIAddressError, verify: bool = True, tokenfile_door: Optional[str] = None
+) -> AdaAPIAddressError:
+    """Add the published REST API address to the error for a wrong API path.
+
+    A token only works at the dCache instance that issued it, so the
+    WebDAV door in the tokenfile is asked first, and then the server
+    that the user gave. Both are asked without credentials: the user may
+    have given any URL, so don't send a token there.
+
+    Args:
+        error: The error from :meth:`ada.config.AdaConfig.validate`.
+        verify: Verify the server's TLS certificate.
+        tokenfile_door: The WebDAV door in the tokenfile that is used,
+            if any.
+
+    Returns:
+        An error with the address to use, or the same error if no
+        server publishes one.
+    """
+    with httpx.Client(verify=verify, follow_redirects=True) as client:
+        for server in (tokenfile_door, error.api):
+            try:
+                url = httpx.URL(server or "")
+            except httpx.InvalidURL:
+                continue
+            if url.scheme != "https":
+                continue
+            suggested = _api_from_well_known(client, url, error.api)
+            if suggested:
+                break
+        else:
+            return error
+    if server == tokenfile_door:
+        source = f"Your tokenfile is for {url.scheme}://{url.netloc.decode()}, which"
+    else:
+        source = "This dCache instance"
+    return AdaAPIAddressError(
+        f"The API address {error.api} doesn't end with /api/v1 or /api/v2. "
+        f"{source} says its REST API is at {suggested}. "
+        f"Try --api {suggested}, or set api={suggested} in ada.conf.",
+        api=error.api,
+        suggested_api=suggested,
+    )
 
 
 class DcacheAPI:
@@ -617,7 +712,7 @@ class DcacheAPI:
 
         If the server is another dCache service, e.g. a WebDAV door,
         the instance may publish its REST API address (see
-        :meth:`_api_from_well_known`), which is then suggested. An S3
+        :func:`_api_from_well_known`), which is then suggested. An S3
         service, such as dCache's S3 door, sends no ``Server`` header,
         but can be recognized by its ``x-amz-request-id`` header; it
         doesn't publish the REST API address.
@@ -627,7 +722,7 @@ class DcacheAPI:
         suggested = ""
         if server.lower().startswith("dcache"):
             what = "another dCache service, such as a WebDAV door"
-            suggested = self._api_from_well_known(response.url)
+            suggested = _api_from_well_known(self._client, response.url, self.base_url)
         elif "x-amz-request-id" in response.headers:
             what = "an S3 service, such as dCache's S3 door"
         elif server:
@@ -657,90 +752,6 @@ class DcacheAPI:
             suggested_api=suggested,
         )
 
-    def _api_path_error(self, response: httpx.Response) -> AdaAPIAddressError:
-        """Build the error for a 403 or 404 when the API address has a wrong path.
-
-        dCache's REST API is at ``/api/v1`` (or ``/api/v2``). With another
-        path, e.g. ``/api/v``, the frontend answers every request with a
-        404 in JSON, just like the REST API does for a missing file, so
-        the response itself doesn't show that the address is wrong.
-        The frontend publishes the REST API address in the same way as
-        a WebDAV door (see :meth:`_api_from_well_known`).
-        """
-        server = response.headers.get("server", "")
-        answer = f"{response.status_code} {response.reason_phrase}".strip()
-        is_dcache = server.lower().startswith("dcache")
-        suggested = self._api_from_well_known(response.url) if is_dcache else ""
-        message = (
-            f"The API address {self.base_url} doesn't end with /api/v1 or "
-            f"/api/v2, and {'dCache' if is_dcache else 'the server'} answered "
-            f"{answer}."
-        )
-        if suggested:
-            message += (
-                f" This dCache instance says its REST API is at {suggested}. "
-                f"Try --api {suggested}, or set api={suggested} in ada.conf."
-            )
-        else:
-            message += (
-                " Check --api, $ada_api or api= in ada.conf. The address "
-                "usually ends with /api/v1, e.g. "
-                "https://dcache.example.org:3880/api/v1."
-            )
-        return AdaAPIAddressError(
-            message,
-            api=self.base_url,
-            status_code=response.status_code,
-            server=server,
-            suggested_api=suggested,
-        )
-
-    def _api_from_well_known(self, url: httpx.URL) -> str:
-        """Ask a dCache service where the instance's REST API is.
-
-        Sites in WLCG publish their tape REST API on their WebDAV doors
-        in ``/.well-known/wlcg-tape-rest-api``, e.g. ``{"endpoints":
-        [{"uri": "https://dcache.example.org:3880/api/v1/tape", ...}]}``;
-        without ``/tape``, that's the REST API. Other doors (e.g. S3)
-        and most other sites don't publish it; then the user gets the
-        general hint. The request is sent without credentials.
-
-        Returns:
-            The REST API address, or an empty string if it can't be
-            found, is the address already used, or is dCache's example
-            (``example.org``).
-        """
-        well_known = f"{url.scheme}://{url.netloc.decode()}/.well-known/wlcg-tape-rest-api"
-        try:
-            response = self._client.get(well_known, timeout=10.0)
-            logger.debug("Asked %s for the REST API address: %d %s",
-                         well_known, response.status_code, response.reason_phrase)
-            data = response.json() if response.status_code == 200 else None
-        except (httpx.HTTPError, ValueError) as exc:
-            logger.debug("Could not read %s: %s", well_known, exc)
-            return ""
-        endpoints = data.get("endpoints") if isinstance(data, dict) else None
-        if not endpoints:
-            logger.debug("%s lists no endpoints", well_known)
-        for endpoint in endpoints if isinstance(endpoints, list) else []:
-            uri = endpoint.get("uri") if isinstance(endpoint, dict) else None
-            if not isinstance(uri, str) or not uri.rstrip("/").endswith("/tape"):
-                logger.debug("Skipping endpoint %r: not a tape REST API", uri)
-                continue
-            api = uri.rstrip("/")[: -len("/tape")]
-            host = httpx.URL(api).host
-            if host == "example.org" or host.endswith(".example.org"):
-                logger.debug("Skipping endpoint %s: dCache's example, not "
-                             "configured by the admin", uri)
-                continue
-            if httpx.URL(api) == httpx.URL(self.base_url):
-                logger.debug("Skipping endpoint %s: that's the API address "
-                             "already used", uri)
-                continue
-            logger.debug("Found REST API address %s in %s", api, well_known)
-            return api
-        return ""
-
     def _log_response(self, response: httpx.Response) -> None:
         """Log a response, if debug is on.
 
@@ -764,9 +775,6 @@ class DcacheAPI:
             raise authentication_error(response, self.auth)
         if status in (403, 404) and not self._is_api_response(response):
             raise self._api_address_error(response)
-        if status in (403, 404) and not _API_PATH.search(self.base_url) \
-                and self._is_api_url(self._first_url(response)):
-            raise self._api_path_error(response)
         if status == 404:
             path = self._namespace_path(response.url)
             raise AdaNotFoundError(

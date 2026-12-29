@@ -51,11 +51,12 @@ class AdaConfigError(AdaError):
 class AdaAPIAddressError(AdaConfigError):
     """The API address doesn't seem to point to a dCache REST API, e.g.
     because the port is missing, so it points to a WebDAV door or a web
-    server instead.
+    server instead, or because it doesn't end with ``/api/v1``.
 
     Attributes:
         api: The API address that was used.
-        status_code: The HTTP status code the server answered with.
+        status_code: The HTTP status code the server answered with; 0 if
+            ADA refused the address without asking the server.
         server: The server's ``Server`` header; empty if it sent none.
         suggested_api: The REST API address that the dCache instance
             itself publishes, if it could be found; empty otherwise.
