@@ -125,7 +125,7 @@ For more information on how to use <code class="docutils literal notranslate"><s
     <span class="n">unstage</span>             <span class="n">Unstage</span><span class="o">/</span><span class="n">unpin</span> <span class="n">file</span> <span class="n">so</span> <span class="n">dCache</span> <span class="n">may</span> <span class="n">purge</span> <span class="n">its</span> <span class="n">online</span> <span class="n">replica</span><span class="o">.</span>
     <span class="n">upload</span>              <span class="n">Upload</span> <span class="n">a</span> <span class="n">local</span> <span class="n">file</span> <span class="n">to</span> <span class="n">dCache</span><span class="o">.</span>
     <span class="n">download</span>            <span class="n">Download</span> <span class="n">a</span> <span class="n">file</span> <span class="kn">from</span><span class="w"> </span><span class="nn">dCache.</span>
-    <span class="n">viewtoken</span>           <span class="n">Decode</span> <span class="ow">and</span> <span class="n">show</span> <span class="n">the</span> <span class="n">properties</span> <span class="n">of</span> <span class="n">the</span> <span class="n">current</span> <span class="n">token</span><span class="o">.</span>
+    <span class="n">viewtoken</span>           <span class="n">Decode</span> <span class="ow">and</span> <span class="n">show</span> <span class="n">the</span> <span class="n">properties</span> <span class="n">of</span> <span class="n">a</span> <span class="n">token</span><span class="o">.</span>
     <span class="n">getmacaroon</span>         <span class="n">Obtain</span> <span class="n">a</span> <span class="n">macaroon</span><span class="p">:</span> <span class="n">a</span> <span class="n">token</span> <span class="n">to</span> <span class="n">share</span> <span class="n">data</span> <span class="ow">or</span> <span class="n">delegate</span> <span class="n">access</span><span class="o">.</span>
     <span class="n">revokemacaroon</span>      <span class="n">Revoke</span> <span class="n">a</span> <span class="n">macaroon</span><span class="p">,</span> <span class="n">so</span> <span class="n">that</span> <span class="n">dCache</span> <span class="n">refuses</span> <span class="n">it</span> <span class="kn">from</span><span class="w"> </span><span class="nn">now</span> <span class="n">on</span><span class="o">.</span>
     <span class="n">setxattr</span>            <span class="n">Set</span> <span class="n">extended</span> <span class="n">attributes</span> <span class="n">on</span> <span class="n">a</span> <span class="n">file</span><span class="o">.</span>
@@ -182,11 +182,26 @@ stopped it with Ctrl-C.</p>
 <section id="basic-examples">
 <h2>Basic examples<a class="headerlink" href="#basic-examples" title="Link to this heading"></a></h2>
 <p>In the examples below we assume you have a valid tokenfile. You can check if that is the case with:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">--</span><span class="n">tokenfile</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">token</span><span class="o">&gt;</span> <span class="n">viewtoken</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">viewtoken</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">token</span><span class="o">&gt;</span>
 </pre></div>
 </div>
-<p>This also works for an expired token. Add <code class="docutils literal notranslate"><span class="pre">--api</span> <span class="pre">&lt;URL&gt;</span></code> to check whether
-dCache accepts the token too, if <code class="docutils literal notranslate"><span class="pre">api</span></code> is not in your configuration.</p>
+<p>This also works for an expired token. Add <code class="docutils literal notranslate"><span class="pre">--api</span> <span class="pre">&lt;URL&gt;</span></code> (before
+<code class="docutils literal notranslate"><span class="pre">viewtoken</span></code>) to check whether dCache accepts the token too, if <code class="docutils literal notranslate"><span class="pre">api</span></code> is
+not in your configuration.</p>
+<p>The file can be:</p>
+<ul class="simple">
+<li><p>an rclone config file with a <code class="docutils literal notranslate"><span class="pre">bearer_token</span></code> line, such as the
+tokenfiles that <code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">getmacaroon</span></code> makes;</p></li>
+<li><p>a text file with nothing but the token in it;</p></li>
+<li><p>a text file with a link that contains the token
+(<code class="docutils literal notranslate"><span class="pre">https://...?authz=...</span></code>).</p></li>
+</ul>
+<p>Other users of the system must not be able to read or change the file:
+ADA refuses such a file, and tells you how to fix it with <code class="docutils literal notranslate"><span class="pre">chmod</span></code>. Use
+<code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">viewtoken</span> <span class="pre">-</span></code> to paste the token, or to read it from a
+pipe. ADA doesn’t accept the token itself as an argument, to keep it out
+of your shell history. Without a file, <code class="docutils literal notranslate"><span class="pre">viewtoken</span></code> shows the token you
+authenticate with (<code class="docutils literal notranslate"><span class="pre">--tokenfile</span></code>, <code class="docutils literal notranslate"><span class="pre">--token</span></code>, or your configuration).</p>
 <p>Now let’s try to authenticate to the dCache API with this tokenfile:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">--</span><span class="n">tokenfile</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">token</span><span class="o">&gt;</span> <span class="o">--</span><span class="n">api</span> <span class="o">&lt;</span><span class="n">URL</span><span class="o">&gt;</span> <span class="n">whoami</span>
 </pre></div>
@@ -388,13 +403,19 @@ needs a recent dCache version; if dCache doesn’t support it, ADA tells
 you so.</p>
 <p>Which macaroon is revoked:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span> <span class="pre">FILE</span></code>: the macaroon in <code class="docutils literal notranslate"><span class="pre">FILE</span></code>, a tokenfile (e.g. from
-<code class="docutils literal notranslate"><span class="pre">getmacaroon</span> <span class="pre">--output</span> <span class="pre">tokenfile</span></code>), or a file with only the macaroon or
-a link with it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span> <span class="pre">FILE</span></code>: the macaroon in <code class="docutils literal notranslate"><span class="pre">FILE</span></code>, which can be:</p>
+<ul>
+<li><p>an rclone config file with a <code class="docutils literal notranslate"><span class="pre">bearer_token</span></code> line, such as the
+tokenfiles that <code class="docutils literal notranslate"><span class="pre">ada-cli</span> <span class="pre">getmacaroon</span></code> makes;</p></li>
+<li><p>a text file with nothing but the macaroon in it;</p></li>
+<li><p>a text file with a link that contains the macaroon
+(<code class="docutils literal notranslate"><span class="pre">https://...?authz=...</span></code>).</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span> <span class="pre">-</span></code>: the macaroon read from stdin. You can paste the
-macaroon, a link with it, or a tokenfile, then press Ctrl-D. ADA
-doesn’t accept the macaroon itself as an argument, to keep it out of
-your shell history.</p></li>
+macaroon, a link that contains it, or the content of a tokenfile, then
+press Ctrl-D. ADA doesn’t accept the macaroon itself as an argument, to
+keep it out of your shell history.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">revokemacaroon</span></code> without a file: the macaroon you authenticate with
 (<code class="docutils literal notranslate"><span class="pre">--tokenfile</span></code>, <code class="docutils literal notranslate"><span class="pre">--token</span></code>, or your configuration).</p></li>
 </ul>

@@ -127,6 +127,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.get_jwt_expiry"><code class="docutils literal notranslate"><span class="pre">get_jwt_expiry()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.get_jwt_scope"><code class="docutils literal notranslate"><span class="pre">get_jwt_scope()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.is_macaroon"><code class="docutils literal notranslate"><span class="pre">is_macaroon()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.auth.no_token_message"><code class="docutils literal notranslate"><span class="pre">no_token_message()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.decode_macaroon_raw"><code class="docutils literal notranslate"><span class="pre">decode_macaroon_raw()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.macaroon_properties"><code class="docutils literal notranslate"><span class="pre">macaroon_properties()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.decode_macaroon"><code class="docutils literal notranslate"><span class="pre">decode_macaroon()</span></code></a></li>
@@ -204,6 +205,7 @@
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaSecurityError"><code class="docutils literal notranslate"><span class="pre">AdaSecurityError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaAuthError"><code class="docutils literal notranslate"><span class="pre">AdaAuthError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaNoAuthMethodError"><code class="docutils literal notranslate"><span class="pre">AdaNoAuthMethodError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.exceptions.AdaTokenExpiredError"><code class="docutils literal notranslate"><span class="pre">AdaTokenExpiredError</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#ada.exceptions.AdaTokenExpiredError.seconds_ago"><code class="docutils literal notranslate"><span class="pre">AdaTokenExpiredError.seconds_ago</span></code></a></li>
 </ul>
@@ -1333,7 +1335,7 @@ first non-empty line is used).</p>
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileNotFoundError" title="(in Python v3.15)"><strong>FileNotFoundError</strong></a> – If the file does not exist.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaSecurityError" title="ada.exceptions.AdaSecurityError"><strong>AdaSecurityError</strong></a> – If the file is readable or writable by others.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no token can be read from the file.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If there is no token in the file.</p></li>
 </ul>
 </dd>
 </dl>
@@ -1653,8 +1655,10 @@ host name (for netrc) and the <code class="docutils literal notranslate"><span c
 <dd class="field-even"><p>The authentication method.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, or
-    <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="#ada.exceptions.AdaNoAuthMethodError" title="ada.exceptions.AdaNoAuthMethodError"><strong>AdaNoAuthMethodError</strong></a> – If no authentication method is found.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider">AuthProvider</a></p>
@@ -1777,6 +1781,27 @@ recognized.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ada.auth.no_token_message">
+<span class="sig-prename descclassname"><span class="pre">ada.auth.</span></span><span class="sig-name descname"><span class="pre">no_token_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">where</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'token'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">links</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.no_token_message" title="Link to this definition"></a></dt>
+<dd><p>Tell the user that there is no token, and where ADA can read one from.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>where</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Where ADA looked, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;file</span> <span class="pre">'README.md'&quot;</span></code>.</p></li>
+<li><p><strong>kind</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – <code class="docutils literal notranslate"><span class="pre">&quot;token&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;macaroon&quot;</span></code>.</p></li>
+<li><p><strong>links</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Whether ADA also accepts a link with a token here.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The message.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -3245,6 +3270,7 @@ ADA errors at once, or only specific ones:</p>
 │   └── AdaAPIAddressError
 ├── AdaSecurityError
 ├── AdaAuthError
+│   ├── AdaNoAuthMethodError
 │   ├── AdaTokenExpiredError
 │   └── AdaTokenPermissionError
 ├── AdaAuthenticationError
@@ -3336,6 +3362,13 @@ itself publishes, if it could be found; empty otherwise.</p>
 <dd><p>Bases: <a class="reference internal" href="#ada.exceptions.AdaError" title="ada.exceptions.AdaError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaError</span></code></a></p>
 <p>The credentials can’t be used: none were found, a file is missing,
 or a token can’t be decoded.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="ada.exceptions.AdaNoAuthMethodError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.exceptions.</span></span><span class="sig-name descname"><span class="pre">AdaNoAuthMethodError</span></span><a class="headerlink" href="#ada.exceptions.AdaNoAuthMethodError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaAuthError</span></code></a></p>
+<p>No authentication method was specified anywhere.</p>
 </dd></dl>
 
 <dl class="py exception">
