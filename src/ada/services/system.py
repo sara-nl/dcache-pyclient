@@ -111,7 +111,9 @@ class SystemService:
         Follows the same chain dCache itself uses to pick a pool group
         for a path: storage class + HSM identify a storage unit, which
         belongs to a unit group, which is attached to link(s), which
-        are attached to pool group(s).
+        are attached to pool group(s). If no unit group has the exact
+        storage unit, the wildcard units ``*@<hsm>`` and ``*@*`` are
+        tried, in that order, like dCache does.
 
         Only directories are accepted. When a file is moved, its storage
         class/HSM is updated to match the new directory, but its data
@@ -147,12 +149,18 @@ class SystemService:
             raise AdaNotFoundError(f"No storage class/HSM found for '{path}'.")
         unit = f"{storage_class}@{hsm}"
 
+        # dCache uses only the most specific unit that exists, so don't
+        # add the links of a wildcard to those of a better match.
         link_names: list[str] = []
-        for group in self._api.get("units/groups"):
-            if unit in group.get("units", []):
-                for link in group.get("links", []):
-                    if link not in link_names:
-                        link_names.append(link)
+        unit_groups = self._api.get("units/groups")
+        for candidate in (unit, f"*@{hsm}", "*@*"):
+            matching = [g for g in unit_groups if candidate in g.get("units", [])]
+            if matching:
+                for group in matching:
+                    for link in group.get("links", []):
+                        if link not in link_names:
+                            link_names.append(link)
+                break
         if not link_names:
             raise AdaNotFoundError(
                 f"No link found for storage unit '{unit}' (path '{path}')."
