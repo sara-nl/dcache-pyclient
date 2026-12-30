@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 import socket
 import threading
@@ -310,6 +311,32 @@ class TestWebdavClientDownload:
             client.download("/pnfs/data/file.txt", str(local))
 
 
+# ---- Busy pools ----
+
+
+NO_MOVER = ("Internal problem: No redirect from mover on pool PoolName=pool1 "
+            "PoolAddress=pool1@pool1Domain after 3 min")
+
+
+@pytest.mark.parametrize("method, transfer", [
+    ("upload", "The upload of '.*file.txt'"), ("download", "The download of '/pnfs/data/file.txt'")])
+def test_no_free_mover(tmp_path, method, transfer):
+    client = _client_with_transport(lambda request: httpx.Response(500, text=NO_MOVER))
+    with pytest.raises(AdaAPIError, match=(
+            f"^{transfer} did not start: dCache had no free transfer slot within 3 min. .*later.\n"
+            "dCache's answer: HTTP 500, No redirect from mover on pool pool1 after 3 min$")) as exc_info:
+        _transfer(client, method, tmp_path)
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.response_body == NO_MOVER
+
+
+@pytest.mark.parametrize("text", ["Internal problem: disk full", "No redirect from mover"])
+def test_other_server_error_is_shown_as_is(tmp_path, text):
+    client = _client_with_transport(lambda request: httpx.Response(500, text=text))
+    with pytest.raises(AdaAPIError, match=f"^WebDAV error 500: {text}$"):
+        _transfer(client, "upload", tmp_path)
+
+
 # ---- Timeouts and dead connections ----
 
 
@@ -436,11 +463,57 @@ class TestTimeouts:
 
     def test_no_warning_while_data_is_sent(self, monkeypatch, caplog):
         monkeypatch.setattr(webdav, "STALL_NOTICE_DELAY", 0.2)
-        with webdav._Progress(True, 1000) as progress:
+        with webdav._Progress(True, 60, 1000) as progress:
             for progress.done in range(10):  # slow, but never silent for 0.2 seconds
-                progress.last_sent = time.monotonic()
+                progress.waiting_since = time.monotonic()
                 time.sleep(0.04)
         assert caplog.messages == []
+
+    def test_no_warning_when_the_local_disk_is_slow(self, monkeypatch, caplog):
+        monkeypatch.setattr(webdav, "STALL_NOTICE_DELAY", 0.05)
+
+        class SlowFile(io.BytesIO):
+            def fileno(self):
+                return -1
+
+            def read(self, size=-1):
+                time.sleep(0.2)
+                return super().read(size)
+
+        with webdav._Progress(True, 60, 1000) as progress:
+            webdav._CountingReader(SlowFile(b"data"), progress).read()
+        assert caplog.messages == []
+
+    @pytest.mark.parametrize("sent_first, problem", [
+        (b"", "hasn't sent any data yet"),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\ndata", "hasn't sent any data for 0.1 seconds"),
+    ])
+    def test_download_that_waits(self, tmp_path, monkeypatch, caplog, sent_first, problem):
+        """With a real connection: the door sends nothing for a while."""
+        monkeypatch.setattr(webdav, "getproxies", dict)
+        monkeypatch.setattr(webdav, "STALL_NOTICE_DELAY", 0.1)
+        answer = b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\ndatadata"
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            def door():
+                connection, _ = server.accept()
+                with connection:
+                    connection.recv(65536)
+                    connection.sendall(sent_first)
+                    time.sleep(0.5)
+                    connection.sendall(answer[len(sent_first):])
+
+            thread = threading.Thread(target=door, daemon=True)
+            thread.start()
+            client = WebdavClient(
+                door=f"http://127.0.0.1:{server.getsockname()[1]}", auth=TokenAuth("tok"))
+            client.download("/file", str(tmp_path / "out"))
+            client.close()
+            thread.join(5)
+        assert (tmp_path / "out").read_bytes() == b"datadata"
+        assert [record.getMessage() for record in caplog.records if record.name == "ada.webdav"] == [
+            f"dCache {problem}. It may be busy with other transfers. "
+            "Waiting for at most 5 minutes..."
+        ]
 
     def test_connect_error_is_passed_on(self, tmp_path):
         def handler(request):
@@ -689,8 +762,3 @@ class TestDebugOutput:
         with pytest.raises(AdaTransferError):
             client.upload(str(local), "/data/big")
         assert "Transfer stopped: Sent 65536 of 200000 bytes (32.8%)" in caplog.messages[-1]
-
-    def test_no_thread_without_debug(self, tmp_path, caplog, monkeypatch):
-        caplog.set_level("INFO", logger="ada.webdav")
-        monkeypatch.setattr(webdav.threading, "Thread", None)
-        _transfer(_client_with_transport(_done), "download", tmp_path)

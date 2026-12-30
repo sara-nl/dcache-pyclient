@@ -39,6 +39,11 @@ logger = logging.getLogger("ada.webdav")
 MAX_REDIRECTS = 5
 REDIRECT_STATUS_CODES = (301, 302, 303, 307, 308)
 
+#: The door's answer (with status 500) when a transfer waited too long
+#: for a mover, e.g. "Internal problem: No redirect from mover on pool
+#: PoolName=pool1 PoolAddress=pool1@pool1Domain after 3 min".
+_NO_MOVER = re.compile(r"No redirect from mover on pool (?:PoolName=)?(\S+).*? after (\d+ \w+)")
+
 #: Seconds to wait for a connection.
 CONNECT_TIMEOUT = 30.0
 #: Seconds to wait until more data of an upload can be sent. While all
@@ -56,7 +61,7 @@ UPLOAD_ANSWER_BYTES_PER_SECOND = 5e9 / 60
 
 #: Seconds between two progress messages in the debug output.
 PROGRESS_INTERVAL = 60.0
-#: Seconds that an upload waits before the user is told about it.
+#: Seconds that a transfer waits before the user is told about it.
 STALL_NOTICE_DELAY = 10.0
 
 
@@ -222,25 +227,25 @@ class _Progress:
     :data:`PROGRESS_INTERVAL` seconds, also when nothing happens, to show
     at which byte a transfer hangs, and once more when it ends or fails.
 
-    Logs one warning if dCache doesn't accept more data of an upload for
-    :data:`STALL_NOTICE_DELAY` seconds. That excludes connecting, and
-    waiting for the answer when everything has been sent.
+    Logs one warning if dCache doesn't accept or send data for
+    :data:`STALL_NOTICE_DELAY` seconds. That excludes connecting, waiting
+    for the local disk, and waiting for the answer when all data of an
+    upload has been sent.
 
     Args:
         upload: Whether this is an upload, not a download.
         total: Size of the file in bytes, None if not known (yet).
-        stall_timeout: Seconds after which a waiting upload fails, for
+        stall_timeout: Seconds after which a waiting transfer fails, for
             the warning.
     """
 
-    def __init__(
-        self, upload: bool, total: Optional[int] = None, stall_timeout: float = SEND_TIMEOUT
-    ) -> None:
+    def __init__(self, upload: bool, stall_timeout: float, total: Optional[int] = None) -> None:
         self.upload = upload
         self.total = total
         self.done = 0
-        #: When the last data was offered to dCache; None before that.
-        self.last_sent: Optional[float] = None
+        #: Since when dCache has to accept or send data; None while it
+        #: doesn't have to, e.g. when connecting.
+        self.waiting_since: Optional[float] = None
         self._stall_timeout = stall_timeout
         self._start = time.monotonic()
         self._stop = threading.Event()
@@ -250,7 +255,7 @@ class _Progress:
         # Threads, because the transfer itself may be waiting.
         if logger.isEnabledFor(logging.DEBUG):
             self._start_thread(self._report)
-        if self.upload and self._stall_timeout > STALL_NOTICE_DELAY:
+        if self._stall_timeout > STALL_NOTICE_DELAY:
             self._start_thread(self._warn_if_stalled)
         return self
 
@@ -290,15 +295,26 @@ class _Progress:
         while not self._stop.wait(wait):
             if self.done == self.total:
                 return
-            waited = time.monotonic() - self.last_sent if self.last_sent is not None else 0
+            since = self.waiting_since
+            waited = time.monotonic() - since if since is not None else 0
             if waited >= STALL_NOTICE_DELAY:
+                if self.upload:
+                    problem = "doesn't accept data at the moment"
+                elif self.done:
+                    problem = f"hasn't sent any data for {_duration(STALL_NOTICE_DELAY)}"
+                else:
+                    problem = "hasn't sent any data yet"
                 logger.warning(
-                    "dCache doesn't accept data at the moment. It may be busy with "
-                    "other transfers. Waiting for at most %s...",
-                    _duration(self._stall_timeout),
+                    "dCache %s. It may be busy with other transfers. Waiting for at most %s...",
+                    problem, _duration(self._stall_timeout),
                 )
                 return
             wait = STALL_NOTICE_DELAY - waited
+
+    def trace(self, event: str, info: dict[str, Any]) -> None:
+        """For httpx's ``trace`` extension: notice that a request has been sent."""
+        if event == "http11.send_request_headers.complete":
+            self.waiting_since = time.monotonic()
 
     def _amount(self) -> str:
         text = f"{'Sent' if self.upload else 'Received'} {self.done}"
@@ -326,8 +342,10 @@ class _CountingReader:
 
     def read(self, size: int = -1) -> bytes:
         self._progress.done = self._handle.tell()
-        self._progress.last_sent = time.monotonic()
-        return self._handle.read(size)
+        self._progress.waiting_since = None  # now we wait for the local disk
+        data = self._handle.read(size)
+        self._progress.waiting_since = time.monotonic()
+        return data
 
     def __iter__(self) -> Iterator[bytes]:
         return iter(lambda: self.read(65536), b"")
@@ -369,7 +387,9 @@ class WebdavClient:
 
     A transfer may take as long as it needs, but not without progress:
     it fails if no data can be sent for 4 minutes (see
-    ``upload_stall_timeout``) or no data arrives for 5 minutes. When all data of an upload has been sent, dCache gets 10
+    ``upload_stall_timeout``) or no data arrives for 5 minutes. After 10
+    seconds without progress, it logs a warning on the ``ada.webdav``
+    logger. When all data of an upload has been sent, dCache gets 10
     minutes to answer, plus 1 minute for every 5 GB, since it may have to
     compute the checksum.
 
@@ -453,7 +473,7 @@ class WebdavClient:
             logger.debug("PUT %s (%d bytes)", _loggable(url), size)
             try:
                 with open(local_path, "rb") as handle, _Progress(
-                    True, size, self.upload_stall_timeout
+                    True, self.upload_stall_timeout, size
                 ) as progress:
                     response = self._client.put(
                         url, headers=headers, content=_CountingReader(handle, progress),
@@ -482,7 +502,7 @@ class WebdavClient:
             if response.status_code in REDIRECT_STATUS_CODES:
                 url = self._next_url(response)
                 continue
-            self._raise_for_status(response)
+            self._raise_for_status(response, f"The upload of '{local_path}'")
             return
 
         raise AdaTransferError(f"Too many redirects while uploading to '{remote_path}'.")
@@ -526,8 +546,9 @@ class WebdavClient:
         for _ in range(MAX_REDIRECTS + 1):
             headers, httpx_auth = self._request_auth(url, credentials)
             logger.debug("GET %s", _loggable(url))
-            with _Progress(False) as progress, self._client.stream(
+            with _Progress(False, DOWNLOAD_TIMEOUT) as progress, self._client.stream(
                 "GET", url, headers=headers, auth=httpx_auth,
+                extensions={"trace": progress.trace},
             ) as response:
                 _log_response(response)
                 if response.status_code in REDIRECT_STATUS_CODES:
@@ -535,14 +556,16 @@ class WebdavClient:
                     continue
                 if response.status_code >= 400:
                     response.read()
-                    self._raise_for_status(response)
+                    self._raise_for_status(response, f"The download of '{remote_path}'")
                 length = response.headers.get("content-length", "")
                 if length.isdigit() and "content-encoding" not in response.headers:
                     progress.total = int(length)
                 with open(local_path, "wb") as out:
                     for chunk in response.iter_bytes():
+                        progress.waiting_since = None  # now we wait for the local disk
                         out.write(chunk)
                         progress.done += len(chunk)
+                        progress.waiting_since = time.monotonic()
                 return
 
         raise AdaTransferError(f"Too many redirects while downloading '{remote_path}'.")
@@ -591,9 +614,24 @@ class WebdavClient:
             )
         return target
 
-    def _raise_for_status(self, response: httpx.Response) -> None:
+    def _raise_for_status(self, response: httpx.Response, transfer: str) -> None:
+        """Raise an error for an HTTP error status.
+
+        ``transfer`` starts the message, e.g. ``"The upload of 'file1'"``.
+        """
         if response.status_code == 401:
             raise authentication_error(response, self.auth)
+        no_mover = _NO_MOVER.search(response.text) if response.status_code >= 500 else None
+        if no_mover:
+            pool, waited = no_mover.groups()
+            raise AdaAPIError(
+                f"{transfer} did not start: dCache had no free transfer slot within "
+                f"{waited}. It is probably busy with other transfers. Try again later.\n"
+                f"dCache's answer: HTTP {response.status_code}, No redirect from mover "
+                f"on pool {pool} after {waited}",
+                status_code=response.status_code,
+                response_body=response.text,
+            )
         if response.status_code >= 400:
             raise AdaAPIError(
                 f"WebDAV error {response.status_code}: {response.text[:200]}",
