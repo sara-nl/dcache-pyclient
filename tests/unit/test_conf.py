@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from ada.client import AdaClient
 from ada.config import AdaConfig, load_config, _default_config_paths, _load_config_file
 from ada.exceptions import AdaAPIAddressError, AdaConfigError
 
@@ -219,3 +220,37 @@ class TestMacaroonIp:
         os.chmod(conf, 0o600)
         monkeypatch.setenv("ada_macaroon_ip", "198.51.100.0/24")
         assert load_config(paths=[str(conf)]).macaroon_ip == "198.51.100.0/24"
+
+
+class TestUploadStallTimeout:
+    @pytest.fixture
+    def conf(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("ada_upload_stall_timeout", raising=False)
+        path = tmp_path / "ada.conf"
+        path.touch(0o600)
+        return path
+
+    @pytest.mark.parametrize("in_file, in_env, expected", [
+        (None, None, None), ("600", None, 600), ("600", "900", 900),
+    ])
+    def test_reaches_the_webdav_client(
+            self, conf, monkeypatch, make_jwt_token, in_file, in_env, expected):
+        if in_file:
+            conf.write_text(f"upload_stall_timeout={in_file}\n")
+        if in_env:
+            monkeypatch.setenv("ada_upload_stall_timeout", in_env)
+        with AdaClient(api="https://dcache.example.org:3880/api/v1", token=make_jwt_token(),
+                       config_paths=[str(conf)]) as client:
+            assert client.config.upload_stall_timeout == expected
+            webdav_client = client.transfer._webdav_client("https://door.example.org", False)
+            assert webdav_client.upload_stall_timeout == (expected or 240)
+
+    @pytest.mark.parametrize("value", ["0", "-5", "4m", "1.5"])
+    def test_refuses_invalid_value(self, conf, monkeypatch, value):
+        conf.write_text(f"upload_stall_timeout={value}\n")
+        with pytest.raises(AdaConfigError, match=f"in ada.conf must be .* Got: '{value}'"):
+            load_config([str(conf)])
+        conf.write_text("")
+        monkeypatch.setenv("ada_upload_stall_timeout", value)
+        with pytest.raises(AdaConfigError, match=r"\$ada_upload_stall_timeout must be"):
+            load_config([str(conf)])

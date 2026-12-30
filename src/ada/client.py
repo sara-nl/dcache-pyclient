@@ -116,8 +116,8 @@ class AdaClient:
             the ``ada`` logger).
 
     Raises:
-        AdaConfigError: If no API URL is given, or it does not start
-            with ``https://``.
+        AdaConfigError: If no API URL is given, it does not start with
+            ``https://``, or ``upload_stall_timeout`` is not valid.
         AdaAuthError: If no authentication method is found, the
             credentials can't be read (e.g. a missing proxy file),
             ``$BEARER_TOKEN`` is set but empty, or ``tokenclient`` is
@@ -202,7 +202,8 @@ class AdaClient:
         self.checksums = ChecksumService(self._api)
         self.system = SystemService(self._api)
         self.transfer = TransferService(
-            self._api, namespace=self.namespace, checksums=self.checksums
+            self._api, namespace=self.namespace, checksums=self.checksums,
+            upload_stall_timeout=self.config.upload_stall_timeout,
         )
         self.macaroons = MacaroonService(self._api, default_ip=self.config.macaroon_ip)
 

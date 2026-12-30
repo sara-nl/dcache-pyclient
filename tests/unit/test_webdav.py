@@ -316,13 +316,18 @@ class TestWebdavClientDownload:
 class TestTimeouts:
     @pytest.mark.parametrize("size, minutes", [(0, 10), (5e9, 11), (100e9, 30)])
     def test_large_uploads_get_more_time_for_the_answer(self, size, minutes):
-        timeout = webdav._upload_timeout(size)
+        timeout = webdav._upload_timeout(size, 240)
         assert timeout.read == pytest.approx(minutes * 60)
-        assert timeout.write == 30
+        assert timeout.write == 240
+        assert timeout.connect == 30
 
-    @pytest.mark.parametrize("method, read", [("upload", 600), ("download", 300)])
-    def test_requests_have_timeouts(self, tmp_path, method, read):
-        client = WebdavClient(door="https://door.example.org", auth=TokenAuth("tok"))
+    @pytest.mark.parametrize("method, kwargs, read, write", [
+        ("upload", {}, 600, 240),
+        ("upload", {"upload_stall_timeout": 900}, 600, 900),
+        ("download", {}, 300, 30),
+    ])
+    def test_requests_have_timeouts(self, tmp_path, method, kwargs, read, write):
+        client = WebdavClient(door="https://door.example.org", auth=TokenAuth("tok"), **kwargs)
         timeouts = []
 
         def handler(request):
@@ -332,10 +337,11 @@ class TestTimeouts:
         client._client._transport = httpx.MockTransport(handler)
         _transfer(client, method, tmp_path)
         assert timeouts[0]["read"] == pytest.approx(read, abs=1)
-        assert timeouts[0]["write"] == timeouts[0]["connect"] == 30
+        assert timeouts[0]["write"] == write
+        assert timeouts[0]["connect"] == 30
 
     @pytest.mark.parametrize("error, message", [
-        (httpx.WriteTimeout("timed out"), "no data could be sent for 30 seconds"),
+        (httpx.WriteTimeout("timed out"), "no data could be sent for 4 minutes.*upload_stall_timeout"),
         (httpx.ReadTimeout("timed out"), "no answer from dCache within 10 minutes.*may have arrived"),
         (httpx.ReadError("[Errno 110] Connection timed out"), "connection was lost.*may have arrived"),
     ])
@@ -366,6 +372,75 @@ class TestTimeouts:
         with pytest.raises(AdaTransferError, match=message) as exc_info:
             _transfer(_client_with_transport(handler), "download", tmp_path)
         assert ("is incomplete" in str(exc_info.value)) is data_received
+
+    @pytest.mark.parametrize("wait, stall_timeout, succeeds", [(0.6, 5, True), (3, 0.3, False)])
+    def test_upload_waits_for_a_mover(
+            self, tmp_path, monkeypatch, caplog, wait, stall_timeout, succeeds):
+        """With a real connection: the door doesn't read the data for a while."""
+        monkeypatch.setattr(webdav, "getproxies", dict)
+        monkeypatch.setattr(webdav, "STALL_NOTICE_DELAY", 0.1)
+        size = 20_000_000  # more than fits in the network buffers
+        (tmp_path / "big").write_bytes(bytes(size))
+        done = threading.Event()
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            def door():
+                connection, _ = server.accept()
+                with connection:
+                    if done.wait(wait):
+                        return
+                    received = b""
+                    while b"\r\n\r\n" not in received:
+                        received += connection.recv(65536)
+                    left = size - len(received.split(b"\r\n\r\n", 1)[1])
+                    while left > 0:
+                        left -= len(connection.recv(1 << 20))
+                    connection.sendall(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n")
+
+            thread = threading.Thread(target=door, daemon=True)
+            thread.start()
+            client = WebdavClient(
+                door=f"http://127.0.0.1:{server.getsockname()[1]}", auth=TokenAuth("tok"),
+                upload_stall_timeout=stall_timeout,
+            )
+            try:
+                if succeeds:
+                    client.upload(str(tmp_path / "big"), "/big")
+                else:
+                    with pytest.raises(AdaTransferError, match="no data could be sent for 0.3 sec"):
+                        client.upload(str(tmp_path / "big"), "/big")
+            finally:
+                done.set()
+                client.close()
+                thread.join(5)
+        assert [record.getMessage() for record in caplog.records if record.name == "ada.webdav"] == [
+            "dCache doesn't accept data at the moment. It may be busy with other transfers. "
+            f"Waiting for at most {stall_timeout} seconds..."
+        ]
+
+    @pytest.mark.parametrize("sent", [None, 4])
+    def test_no_warning_when_connecting_or_waiting_for_the_answer(
+            self, tmp_path, monkeypatch, caplog, sent):
+        monkeypatch.setattr(webdav, "STALL_NOTICE_DELAY", 0.05)
+
+        class Transport(httpx.BaseTransport):  # MockTransport reads everything first
+            def handle_request(self, request):
+                if sent:
+                    request.read()
+                time.sleep(0.2)
+                return httpx.Response(201)
+
+        client = _client_with_transport(_done)
+        client._client = httpx.Client(transport=Transport())
+        _transfer(client, "upload", tmp_path)
+        assert caplog.messages == []
+
+    def test_no_warning_while_data_is_sent(self, monkeypatch, caplog):
+        monkeypatch.setattr(webdav, "STALL_NOTICE_DELAY", 0.2)
+        with webdav._Progress(True, 1000) as progress:
+            for progress.done in range(10):  # slow, but never silent for 0.2 seconds
+                progress.last_sent = time.monotonic()
+                time.sleep(0.04)
+        assert caplog.messages == []
 
     def test_connect_error_is_passed_on(self, tmp_path):
         def handler(request):
@@ -618,4 +693,4 @@ class TestDebugOutput:
     def test_no_thread_without_debug(self, tmp_path, caplog, monkeypatch):
         caplog.set_level("INFO", logger="ada.webdav")
         monkeypatch.setattr(webdav.threading, "Thread", None)
-        _transfer(_client_with_transport(_done), "upload", tmp_path)
+        _transfer(_client_with_transport(_done), "download", tmp_path)

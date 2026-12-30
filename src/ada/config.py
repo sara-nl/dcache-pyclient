@@ -41,6 +41,10 @@ class AdaConfig:
     #: Timeout in seconds for event channels (``channel_timeout``,
     #: ``$ada_channel_timeout``). Not used yet.
     channel_timeout: int = 3600
+    #: Seconds that an upload may wait until more data can be sent, e.g.
+    #: because the pool is busy (``upload_stall_timeout``,
+    #: ``$ada_upload_stall_timeout``). None means the default, 240.
+    upload_stall_timeout: Optional[int] = None
     #: File with a bearer token (``tokenfile``, ``$ada_tokenfile``).
     tokenfile: Optional[str] = None
     #: oidc-agent account to get tokens from (``tokenclient``,
@@ -92,9 +96,9 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     All config files found are read, the lowest precedence first, so a
     file only needs to set the values it wants to override. Then the
     environment variables (``ada_api``, ``ada_debug``,
-    ``ada_channel_timeout``, ``ada_igtf``, ``ada_tokenfile``,
-    ``ada_tokenclient``, ``ada_netrcfile``, ``ada_macaroon_ip``)
-    override the files.
+    ``ada_channel_timeout``, ``ada_upload_stall_timeout``, ``ada_igtf``,
+    ``ada_tokenfile``, ``ada_tokenclient``, ``ada_netrcfile``,
+    ``ada_macaroon_ip``) override the files.
 
     Args:
         paths: Config files to read, highest precedence first. Files
@@ -107,6 +111,8 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
 
     Raises:
         AdaSecurityError: If a config file is writable by others.
+        AdaConfigError: If ``upload_stall_timeout`` is not a positive
+            whole number.
     """
     config = AdaConfig()
     search_paths = paths or _default_config_paths()
@@ -162,6 +168,19 @@ def _load_config_file(config: AdaConfig, path: Path) -> None:
             _apply_config_value(config, key, value)
 
 
+def _positive_seconds(name: str, value: str) -> int:
+    """Parse a timeout; ``name`` is the setting, for the error message."""
+    try:
+        seconds = int(value)
+    except ValueError:
+        seconds = 0
+    if seconds <= 0:
+        raise AdaConfigError(
+            f"{name} must be a whole number of seconds, at least 1. Got: '{value}'"
+        )
+    return seconds
+
+
 def _apply_config_value(config: AdaConfig, key: str, value: str) -> None:
     """Apply a single config key/value pair."""
     if key == "api":
@@ -173,6 +192,8 @@ def _apply_config_value(config: AdaConfig, key: str, value: str) -> None:
             config.channel_timeout = int(value)
         except ValueError:
             logger.warning("Invalid channel_timeout value: %s", value)
+    elif key == "upload_stall_timeout":
+        config.upload_stall_timeout = _positive_seconds("upload_stall_timeout in ada.conf", value)
     elif key == "debug":
         config.debug = value.lower() in ("true", "1", "yes")
     elif key == "tokenfile":
@@ -196,6 +217,8 @@ def _apply_env_vars(config: AdaConfig) -> None:
             config.channel_timeout = int(v)
         except ValueError:
             logger.warning("Invalid ada_channel_timeout env value: %s", v)
+    if v := os.environ.get("ada_upload_stall_timeout"):
+        config.upload_stall_timeout = _positive_seconds("$ada_upload_stall_timeout", v)
     if v := os.environ.get("ada_igtf"):
         config.igtf = v.lower() in ("true", "1", "yes")
     if v := os.environ.get("ada_tokenfile"):
