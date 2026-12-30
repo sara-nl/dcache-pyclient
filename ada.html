@@ -590,6 +590,7 @@
 <li class="toctree-l4"><a class="reference internal" href="ada.services.html#ada.services.system.SystemService.check_authenticated"><code class="docutils literal notranslate"><span class="pre">SystemService.check_authenticated()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="ada.services.html#ada.services.system.SystemService.space"><code class="docutils literal notranslate"><span class="pre">SystemService.space()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="ada.services.html#ada.services.system.SystemService.poolgroups_for_path"><code class="docutils literal notranslate"><span class="pre">SystemService.poolgroups_for_path()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="ada.services.html#ada.services.system.SystemService.poolgroup_access"><code class="docutils literal notranslate"><span class="pre">SystemService.poolgroup_access()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="ada.services.html#ada.services.system.SystemService.quota"><code class="docutils literal notranslate"><span class="pre">SystemService.quota()</span></code></a></li>
 </ul>
 </li>
@@ -3004,14 +3005,21 @@ total, free, precious and removable space in bytes.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.client.AdaClient.poolgroups_for_path">
-<span class="sig-name descname"><span class="pre">poolgroups_for_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.client.AdaClient.poolgroups_for_path" title="Link to this definition"></a></dt>
-<dd><p>Find the pool group(s) where new files in a directory are stored.</p>
+<span class="sig-name descname"><span class="pre">poolgroups_for_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">writable</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.client.AdaClient.poolgroups_for_path" title="Link to this definition"></a></dt>
+<dd><p>Find the pool group(s) that dCache uses for the files in a directory.</p>
+<p>dCache may only read from some of them, e.g. pool groups for
+files that were staged from tape. Use <code class="docutils literal notranslate"><span class="pre">writable=True</span></code> to find
+out where new files are stored, and how much space there is.</p>
 <p>Only directories are accepted: a file that was moved keeps its
 data in its original pool group, so the result would not be
 reliable for files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of a directory.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of a directory.</p></li>
+<li><p><strong>writable</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Return only the pool groups where dCache can store
+new files.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Names of the pool groups, to use with <a class="reference internal" href="#ada.client.AdaClient.space" title="ada.client.AdaClient.space"><code class="xref py py-meth docutils literal notranslate"><span class="pre">space()</span></code></a>.</p>
@@ -3020,7 +3028,8 @@ reliable for files.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If the path is a file.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If the path does not exist, or no pool
-    group could be found for it.</p></li>
+    group (or, with <code class="docutils literal notranslate"><span class="pre">writable</span></code>, no writable one) could be
+    found for it.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -5742,14 +5751,21 @@ total, free, precious and removable space in bytes.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.AdaClient.poolgroups_for_path">
-<span class="sig-name descname"><span class="pre">poolgroups_for_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.AdaClient.poolgroups_for_path" title="Link to this definition"></a></dt>
-<dd><p>Find the pool group(s) where new files in a directory are stored.</p>
+<span class="sig-name descname"><span class="pre">poolgroups_for_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">writable</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.AdaClient.poolgroups_for_path" title="Link to this definition"></a></dt>
+<dd><p>Find the pool group(s) that dCache uses for the files in a directory.</p>
+<p>dCache may only read from some of them, e.g. pool groups for
+files that were staged from tape. Use <code class="docutils literal notranslate"><span class="pre">writable=True</span></code> to find
+out where new files are stored, and how much space there is.</p>
 <p>Only directories are accepted: a file that was moved keeps its
 data in its original pool group, so the result would not be
 reliable for files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of a directory.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of a directory.</p></li>
+<li><p><strong>writable</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Return only the pool groups where dCache can store
+new files.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>Names of the pool groups, to use with <a class="reference internal" href="#ada.AdaClient.space" title="ada.AdaClient.space"><code class="xref py py-meth docutils literal notranslate"><span class="pre">space()</span></code></a>.</p>
@@ -5758,7 +5774,8 @@ reliable for files.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If the path is a file.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If the path does not exist, or no pool
-    group could be found for it.</p></li>
+    group (or, with <code class="docutils literal notranslate"><span class="pre">writable</span></code>, no writable one) could be
+    found for it.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>

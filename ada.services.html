@@ -1493,8 +1493,36 @@ space in bytes.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.services.system.SystemService.poolgroups_for_path">
-<span class="sig-name descname"><span class="pre">poolgroups_for_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.system.SystemService.poolgroups_for_path" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">poolgroups_for_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">writable</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.system.SystemService.poolgroups_for_path" title="Link to this definition"></a></dt>
 <dd><p>Resolve which pool group(s) serve a namespace directory.</p>
+<p>See <a class="reference internal" href="#ada.services.system.SystemService.poolgroup_access" title="ada.services.system.SystemService.poolgroup_access"><code class="xref py py-meth docutils literal notranslate"><span class="pre">poolgroup_access()</span></code></a> for how they are found.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of a directory.</p></li>
+<li><p><strong>writable</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Return only the pool groups where dCache can store
+new files, not those that it only reads from.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Names of the pool groups, to use with <a class="reference internal" href="#ada.services.system.SystemService.space" title="ada.services.system.SystemService.space"><code class="xref py py-meth docutils literal notranslate"><span class="pre">space()</span></code></a>.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If path is a file, not a directory.</p></li>
+<li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If no (writable) pool group could be found.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ada.services.system.SystemService.poolgroup_access">
+<span class="sig-name descname"><span class="pre">poolgroup_access</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.services.system.SystemService.poolgroup_access" title="Link to this definition"></a></dt>
+<dd><p>Find the pool groups of a directory, and whether they are writable.</p>
 <p>Follows the same chain dCache itself uses to pick a pool group
 for a path: storage class + HSM identify a storage unit, which
 belongs to a unit group, which is attached to link(s), which
@@ -1507,12 +1535,16 @@ stays put in the pool group it was originally written to. So a
 moved file’s storage class/HSM may point to a different pool
 group than the one its data actually lives in, making pool
 group resolution for a file unreliable.</p>
+<p>dCache never writes through a link with write preference 0. A
+pool group that has only such links holds e.g. files that were
+staged from tape.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>path</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – dCache path of a directory.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Names of the pool groups, to use with <a class="reference internal" href="#ada.services.system.SystemService.space" title="ada.services.system.SystemService.space"><code class="xref py py-meth docutils literal notranslate"><span class="pre">space()</span></code></a>.</p>
+<dd class="field-even"><p>For each pool group, by name, whether dCache can store new
+files there.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1522,7 +1554,7 @@ group resolution for a file unreliable.</p>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)">dict</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a>]</p>
 </dd>
 </dl>
 </dd></dl>
