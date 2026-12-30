@@ -23,12 +23,14 @@ import os
 import base64
 import json
 import re
+import shlex
 import time
 from datetime import datetime, timezone
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Iterator, Optional
 from urllib.parse import parse_qs, urlparse
 import ssl
 
@@ -171,6 +173,22 @@ class AuthProvider(ABC):
             AdaAuthError: If the credentials can't be decoded.
         """
 
+    def check_activity(self, purpose: str, *activities: str) -> None:
+        """Check that a macaroon allows an operation, before it is requested.
+
+        Only macaroons are checked: other methods do nothing.
+
+        Args:
+            purpose: What the activity is needed for, e.g.
+                ``"delete '/data/file1'"``, for the error message.
+            *activities: The activities that allow the operation, e.g.
+                ``"DELETE"``. One of them is enough.
+
+        Raises:
+            AdaTokenPermissionError: If the macaroon allows none of the
+                activities.
+        """
+
     def get_httpx_auth(self) -> Any:
         """Get httpx credentials, for methods that need them.
 
@@ -216,7 +234,30 @@ class TokenAuth(AuthProvider):
         )
 
     def validate(self, command: Optional[str] = None) -> None:
-        validate_token(self.token, source=self.source, command=command)
+        with self._view_hint():
+            validate_token(self.token, source=self.source, command=command)
+
+    def check_activity(self, purpose: str, *activities: str) -> None:
+        if is_macaroon(self.token):
+            with self._view_hint():
+                _check_macaroon_activity(decode_macaroon_raw(self.token), purpose, *activities)
+
+    def _view_command(self) -> Optional[str]:
+        """The command that shows this token; None if we can't tell."""
+        return "ada-cli viewtoken" if self.source == "$BEARER_TOKEN" else None
+
+    @contextmanager
+    def _view_hint(self) -> Iterator[None]:
+        """Add to a permission error how to see what the token allows."""
+        try:
+            yield
+        except AdaTokenPermissionError as exc:
+            command = self._view_command()
+            if command is None:
+                raise
+            raise AdaTokenPermissionError(
+                f"{exc} To see all properties of your token:\n    {command}"
+            ) from None
 
     def view_token(self) -> dict[str, Any]:
         if is_jwt(self.token):
@@ -280,6 +321,9 @@ class TokenFileAuth(TokenAuth):
         #: the file has none.
         self.door = found.door
 
+    def _view_command(self) -> str:
+        return f"ada-cli viewtoken {shlex.quote(self.tokenfile)}"
+
 
 class TokenOidcAgentAuth(TokenAuth):
     '''Bearer token authentication, with OIDC tokens from oidc-agent.
@@ -316,6 +360,9 @@ class TokenOidcAgentAuth(TokenAuth):
         
         source = f"oidc-agent : {client}"
         super().__init__(token, source)
+
+    def _view_command(self) -> str:
+        return f"ada-cli --tokenclient {shlex.quote(self.client)} viewtoken"
 
     def _get_token(self) -> str:
         return self.agent.get_access_token(self.client, **self.token_options)
@@ -1342,7 +1389,6 @@ def _validate_jwt(token: str, source: str, command: Optional[str]) -> None:
             raise AdaTokenPermissionError(
                 "You want to stage data from tape, but your OIDC token "
                 "does not have the storage.stage permission in its scope. "
-                "You can check this with the --viewtoken option. "
                 "Please use an OIDC token with 'storage.stage' in its scope."
             )
 
@@ -1354,17 +1400,31 @@ def _validate_macaroon(token: str, source: str, command: Optional[str]) -> None:
     _check_expiry(exp_unix, source)
 
     if command == "stage":
-        # Every activity caveat must allow STAGE; without one, all is allowed.
-        if not all(
-            "STAGE" in [activity.strip() for activity in value.split(",")]
-            for value in _caveat_values(decoded, "activity")
-        ):
-            raise AdaTokenPermissionError(
-                "You want to stage data from tape, but your macaroon token "
-                "does not have the STAGE activity permission. "
-                "You can check this with the --viewtoken option. "
-                "Please use a macaroon with the STAGE activity permission."
-            )
+        _check_macaroon_activity(decoded, "stage data from tape", "STAGE")
+
+
+def _check_macaroon_activity(decoded: str, purpose: str, *activities: str) -> None:
+    """Raise an error if a macaroon allows none of ``activities``.
+
+    See :meth:`AuthProvider.check_activity`. Without an activity caveat,
+    a macaroon allows everything. With more than one, it allows only the
+    activities that are in all of them.
+    """
+    caveats = [
+        [activity.strip() for activity in value.split(",")]
+        for value in _caveat_values(decoded, "activity")
+    ]
+    if not caveats:
+        return
+    allowed = [a for a in caveats[0] if all(a in caveat for caveat in caveats)]
+    if any(activity in allowed for activity in activities):
+        return
+    needed = " or ".join(activities)
+    raise AdaTokenPermissionError(
+        f"Your macaroon doesn't allow {needed}, which is needed to {purpose}. "
+        f"It allows: {','.join(allowed) or 'nothing'}. "
+        f"Use a macaroon with the {needed} activity."
+    )
 
 
 def _check_expiry(exp_unix: Optional[int], source: str) -> None:

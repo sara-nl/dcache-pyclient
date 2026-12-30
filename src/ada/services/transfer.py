@@ -133,6 +133,7 @@ class TransferService:
                 f"Target '{path}' is a symlink. Ada does not support uploading to a symlink."
             )
 
+        self._api.check_activity(f"upload to '{path}'", "UPLOAD")
         parent = str(PurePosixPath(path).parent)
         if not ns.is_dir(parent):
             raise AdaPathError(
@@ -217,6 +218,7 @@ class TransferService:
                     f"Cannot download to '{local_path}': directory '{parent}' does not exist."
                 )
 
+        self._api.check_activity(f"download '{path}'", "DOWNLOAD")
         file_type = self._file_type_or_none(path)
         if file_type is None:
             raise AdaNotFoundError(f"Source file '{path}' does not exist.")

@@ -108,8 +108,8 @@ class AdaTokenExpiredError(AdaAuthError):
 
 class AdaTokenPermissionError(AdaAuthError):
     """The token does not allow the operation, e.g. a macaroon without
-    the ``STAGE`` activity, or an OIDC token without the
-    ``storage.stage`` scope, when staging."""
+    the ``DELETE`` activity when deleting, or an OIDC token without the
+    ``storage.stage`` scope when staging."""
 
 
 class AdaAuthenticationError(AdaError):

@@ -51,6 +51,7 @@ class NamespaceService:
         """
         file_type = self.get_file_type(path)
         if file_type == FileType.DIR:
+            self._api.check_activity(f"list directory '{path}'", "LIST")
             data = self._api.get(
                 f"namespace/{self._enc(path)}", params={"children": "true"}
             )
@@ -94,6 +95,7 @@ class NamespaceService:
         for path in target_paths:
             file_type = self.get_file_type(path)
             if file_type == FileType.DIR:
+                self._api.check_activity(f"list directory '{path}'", "LIST")
                 data = self._api.get(
                     f"namespace/{self._enc(path)}",
                     params={"children": "true", "locality": "true", "qos": "true"},
@@ -171,6 +173,7 @@ class NamespaceService:
         except AdaNotFoundError:
             pass
 
+        self._api.check_activity(f"create directory '{path}'", "UPLOAD", "MANAGE")
         parent = str(PurePosixPath(path).parent)
         name = PurePosixPath(path).name
 
@@ -206,7 +209,9 @@ class NamespaceService:
         Raises:
             AdaPathError: If the destination already exists.
             AdaNotFoundError: If the source does not exist.
+            AdaTokenPermissionError: If the macaroon doesn't allow it.
         """
+        self._api.check_activity(f"move '{source}'", "MANAGE")
         try:
             self.get_file_type(destination)
             raise AdaPathError(f"Target '{destination}' already exists.")
@@ -248,6 +253,8 @@ class NamespaceService:
                 raise AdaPathError(
                     f"'{path}' is a directory, use --recursive to delete it."
                 )
+            self._api.check_activity(f"delete '{path}'", "DELETE")
+            self._api.check_activity(f"list the contents of '{path}', to delete them", "LIST")
             base = path.rstrip("/")
             data = self._api.get(
                 f"namespace/{self._enc(path)}", params={"children": "true"}
@@ -271,6 +278,7 @@ class NamespaceService:
             self._delete_single(path)            
         else:
             # delete file
+            self._api.check_activity(f"delete '{path}'", "DELETE")
             self._delete_single(path)
 
 
