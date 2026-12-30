@@ -130,12 +130,8 @@ def parse_permissions(permissions: Union[str, list[str], tuple[str, ...]]) -> li
     Raises:
         AdaValidationError: If no activity is given, or one is unknown.
     """
-    if isinstance(permissions, str):
-        items = permissions.split(",")
-    else:
-        items = list(permissions)
     result: list[str] = []
-    for item in items:
+    for item in _permission_items(permissions):
         name = item.strip().upper()
         if not name:
             continue
@@ -153,6 +149,15 @@ def parse_permissions(permissions: Union[str, list[str], tuple[str, ...]]) -> li
             f"No permissions given. Valid permissions are: {', '.join(ACTIVITIES)}, or ALL."
         )
     return result
+
+
+def _permission_items(permissions: Union[str, list[str], tuple[str, ...]]) -> list[str]:
+    return permissions.split(",") if isinstance(permissions, str) else list(permissions)
+
+
+def _asks_for_all(permissions: Union[str, list[str], tuple[str, ...]]) -> bool:
+    """Whether ``ALL`` is among the permissions."""
+    return any(item.strip().upper() == "ALL" for item in _permission_items(permissions))
 
 
 def parse_duration(duration: str) -> int:
@@ -405,10 +410,11 @@ class MacaroonService:
             door = discover_webdav_door(self._api, auth)
         door = door.rstrip("/")
 
-        caveats = [
-            f"{'root' if chroot else 'path'}:{path}",
-            f"activity:{','.join(activities)}",
-        ]
+        caveats = [f"{'root' if chroot else 'path'}:{path}"]
+        if not _asks_for_all(permissions):
+            # Without an activity caveat, a macaroon allows all activities,
+            # and it is shorter than with a list of them all (#159).
+            caveats.append(f"activity:{','.join(activities)}")
         if ips:
             caveats.append(f"ip:{','.join(ips)}")
         if max_bytes is not None:

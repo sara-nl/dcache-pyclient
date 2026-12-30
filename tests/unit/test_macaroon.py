@@ -53,8 +53,9 @@ def make_macaroon(before="2030-01-01T00:00:00.000Z", path=PATH, activity="DOWNLO
         "cid id:1000;1000;alice",
         f"cid before:{before}",
         f"cid path:{path}",
-        f"cid activity:{activity}",
     ]
+    if activity:
+        lines.append(f"cid activity:{activity}")
     if ip:
         lines.append(f"cid ip:{ip}")
     if max_upload:
@@ -364,6 +365,28 @@ class TestGetMacaroon:
         body = json.loads(recorder.requests[0].content)
         assert body == {"caveats": [f"path:{PATH}", "activity:DOWNLOAD,LIST"], "validity": "PT12H"}
 
+    @pytest.mark.parametrize("permissions, expected", [
+        ("ALL", []),
+        ("all", []),
+        ("LIST, All", []),
+        (["LIST", "ALL"], []),
+        # Asked for one by one: the user may not want activities that a
+        # later dCache version adds.
+        (",".join(ACTIVITIES), [f"activity:{','.join(ACTIVITIES)}"]),
+    ])
+    def test_all_has_no_activity_caveat(self, no_discovery, permissions, expected):
+        # Without the caveat, a macaroon allows everything, and it is shorter (#159).
+        service, recorder = make_service(ok_response())
+        service.get_macaroon(PATH, permissions=permissions)
+        body = json.loads(recorder.requests[0].content)
+        assert body["caveats"] == [f"path:{PATH}", *expected]
+
+    def test_all_with_unknown_permission_refused(self, no_discovery):
+        service, recorder = make_service(ok_response())
+        with pytest.raises(AdaValidationError, match="Unknown permission 'WRITE'"):
+            service.get_macaroon(PATH, permissions="ALL,WRITE")
+        assert recorder.requests == []
+
     @pytest.mark.parametrize("ip, expected", [
         (None, "ip:192.0.2.0/24,2001:db8::/32"),  # the configured default
         ("198.51.100.7", "ip:198.51.100.7"),      # --ip overrides it
@@ -615,6 +638,7 @@ class TestMacaroonWarnings:
     @pytest.mark.parametrize("activity", [
         ",".join(ACTIVITIES),
         ",".join(a for a in ACTIVITIES if a != "READ_METADATA"),
+        "",  # no activity caveat
     ])
     def test_all_activities(self, activity):
         [warning] = _warnings(ip="192.0.2.0/24", activity=activity)
@@ -797,6 +821,23 @@ class TestGetmacaroonCommand:
         assert "macaroons.log" in out.err
         assert result.macaroon not in out.err
         assert (tmp_path / ".ada" / "macaroons.log").is_file()
+
+    @pytest.mark.parametrize("activity, expected", [
+        ("", "  activity: all (no activity caveat)\n"),
+        ("LIST", "  activity: LIST\n"),
+    ])
+    def test_shows_activities(self, tmp_path, monkeypatch, capsys, activity, expected):
+        result = make_result(activity=activity)
+        out = _run_getmacaroon(_cli_args(), result, tmp_path, monkeypatch, capsys)
+        assert out.err.count("activity:") == 1
+        assert expected in out.err
+        assert out.out == result.macaroon + "\n"
+
+    def test_undecodable_macaroon_says_nothing_about_activities(
+            self, tmp_path, monkeypatch, capsys):
+        result = replace(make_result(), properties={})
+        out = _run_getmacaroon(_cli_args(), result, tmp_path, monkeypatch, capsys)
+        assert "activity:" not in out.err
 
     def test_link(self, tmp_path, monkeypatch, capsys):
         result = make_result(ip="192.0.2.0/24")
@@ -1123,6 +1164,11 @@ class TestRevokemacaroonCommand:
         assert token not in out.out + out.err
         logfile = tmp_path / ".ada" / "macaroons.log"
         assert json.loads(logfile.read_text())["iid"] == "xK3dqTbe"
+
+    def test_shows_that_all_activities_are_allowed(self, tmp_path, revoke_env, capsys):
+        path = _tokenfile(tmp_path, make_macaroon(activity=""))
+        commands.revokemacaroon(_revoke_args(file=str(path)))
+        assert "  activity: all (no activity caveat)\n" in capsys.readouterr().out
 
     def test_already_revoked(self, tmp_path, revoke_env, capsys):
         revoke_env.client.status = MacaroonRevocation.ALREADY_REVOKED

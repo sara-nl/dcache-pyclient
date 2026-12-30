@@ -267,7 +267,8 @@ class MacaroonResult:
     #: A link that opens ``path`` with the macaroon, e.g. in a browser.
     link: str = field(repr=False)
     #: The macaroon's caveats, as decoded by ADA (without the signature),
-    #: e.g. ``before``, ``path``, ``activity``, ``ip``, ``iid``.
+    #: e.g. ``before``, ``path``, ``activity``, ``ip``, ``iid``. Without
+    #: ``activity``, the macaroon allows all activities.
     properties: dict[str, str] = field(default_factory=dict)
     #: When the macaroon expires; None if it has no ``before`` caveat.
     expires: Optional[datetime] = None

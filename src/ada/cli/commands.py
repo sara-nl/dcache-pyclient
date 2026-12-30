@@ -8,7 +8,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, TextIO
 
 import httpx
 
@@ -256,7 +256,7 @@ def viewtoken(parsed_args) -> None:
                 f"token. {_GIVE_TOKENFILE}"
             )
 
-    _print_token_properties(auth.token_properties())
+    _print_token_properties(auth.token_properties(), macaroon=is_macaroon(auth.token))
     if parsed_args.minimal:
         return
 
@@ -338,8 +338,8 @@ def getmacaroon(parsed_args) -> None:
         warnings = macaroon_warnings(result, client.auth)
 
     print("Macaroon properties:", file=sys.stderr)
-    for key, value in result.properties.items():
-        print(f"  {key}: {value}", file=sys.stderr)
+    _print_token_properties(
+        list(result.properties.items()), macaroon=True, file=sys.stderr)
     for warning in warnings:
         print(f"Warning: {warning}", file=sys.stderr)
     try:
@@ -424,7 +424,7 @@ def revokemacaroon(parsed_args) -> None:
     # an expired macaroon as credentials.
     _, expires = check_revocable(macaroon)
     print("Macaroon properties:")
-    _print_token_properties(TokenAuth(macaroon).token_properties())
+    _print_token_properties(TokenAuth(macaroon).token_properties(), macaroon=True)
     if expires and expires <= datetime.now(timezone.utc):
         _print_already_expired(expires)
         return
@@ -483,9 +483,22 @@ def _rename_revoked_tokenfile(tokenfile: Path) -> None:
               "tokenfile or authentication method.", file=sys.stderr)
 
 
-def _print_token_properties(properties: list[tuple[str, Any]]) -> None:
+def _print_token_properties(
+    properties: list[tuple[str, Any]], macaroon: bool, file: Optional[TextIO] = None
+) -> None:
+    """Print the properties of a token.
+
+    Args:
+        properties: The (name, value) pairs.
+        macaroon: Whether the token is a macaroon. Without an
+            ``activity`` caveat, it allows all activities. Say so,
+            because users may think that it allows none.
+        file: Where to print; stdout by default.
+    """
     for key, value in properties:
-        print(f"  {key}: {value}")
+        print(f"  {key}: {value}", file=file)
+    if macaroon and properties and not any(key == "activity" for key, _ in properties):
+        print("  activity: all (no activity caveat)", file=file)
 
 
 def setxattr(parsed_args) -> None:

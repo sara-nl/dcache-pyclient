@@ -120,6 +120,18 @@ def test_viewtoken_shows_repeated_caveats(make_macaroon_token, capsys):
     token = make_macaroon_token(before=_in(3600), activity="LIST,STAGE\nactivity:LIST")
     out = _run_viewtoken(token, capsys)
     assert "  activity: LIST,STAGE\n  activity: LIST\n" in out
+    assert "activity: all" not in out
+
+
+@pytest.mark.parametrize("minimal", [False, True])
+def test_viewtoken_macaroon_without_activity_caveat(make_macaroon_token, capsys, minimal):
+    # It allows everything, not nothing (#159).
+    out = _run_viewtoken(make_macaroon_token(before=_in(3600)), capsys, minimal=minimal)
+    assert "  activity: all (no activity caveat)\n" in out
+
+
+def test_viewtoken_oidc_token_has_no_activities(make_jwt_token, capsys):
+    assert "activity" not in _run_viewtoken(make_jwt_token(), capsys)
 
 
 class TestViewtokenExpired:
