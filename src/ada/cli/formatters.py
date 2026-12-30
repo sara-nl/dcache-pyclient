@@ -6,7 +6,7 @@ Provides human-readable formatting of file listings, space info, etc.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Iterator, Optional
+from typing import Collection, Iterator, Optional
 
 from ada.models import FileInfo, QuotaInfo, SpaceInfo
 
@@ -156,12 +156,16 @@ def format_space(result: SpaceInfo) -> list[str]:
     return _render_space_rows(rows, label_width, value_width)
 
 
-def format_space_groups(groups: list[tuple[str, SpaceInfo]]) -> list[str]:
+def format_space_groups(
+    groups: list[tuple[str, SpaceInfo]], read_only: Collection[str] = ()
+) -> list[str]:
     """Format space info for multiple pool groups, e.g. all the pool
     groups serving a path.
 
     Numbers are aligned across all pool groups (not just within each
     one's own block), and each block is preceded by a '[name]' header.
+    The header tells it if dCache only reads from the pool group
+    (``read_only``), so its free space is not for new files.
     """
     all_rows = [row for _, result in groups for row in _space_rows(result)]
     label_width, value_width = _space_widths(all_rows)
@@ -170,7 +174,8 @@ def format_space_groups(groups: list[tuple[str, SpaceInfo]]) -> list[str]:
     for i, (name, result) in enumerate(groups):
         if i > 0:
             lines.append("")
-        lines.append(f"[{name}]")
+        note = "  (read only: dCache doesn't store new files here)" if name in read_only else ""
+        lines.append(f"[{name}]{note}")
         lines.extend(_render_space_rows(_space_rows(result), label_width, value_width))
     return lines
 

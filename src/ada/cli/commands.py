@@ -620,9 +620,10 @@ def space(parsed_args) -> None:
 
     with __get_client__(parsed_args) as client:
         if target and target.startswith("/"):
-            poolgroups = client.poolgroups_for_path(target)
-            groups = [(name, client.space(name)) for name in poolgroups]
-            for line in format_space_groups(groups):
+            access = client.system.poolgroup_access(target)
+            groups = [(name, client.space(name)) for name in access]
+            read_only = {name for name, writable in access.items() if not writable}
+            for line in format_space_groups(groups, read_only):
                 print(line)
             return
 
