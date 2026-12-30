@@ -42,6 +42,8 @@ class TransferService:
             needed if not given.
         checksums: Checksum service to verify transfers with. Created
             when needed if not given.
+        upload_stall_timeout: Seconds that an upload may wait until more
+            data can be sent; see :class:`ada.webdav.WebdavClient`.
     """
 
     def __init__(
@@ -49,10 +51,12 @@ class TransferService:
         api: DcacheAPI,
         namespace: Optional[NamespaceService] = None,
         checksums: Optional[ChecksumService] = None,
+        upload_stall_timeout: Optional[float] = None,
     ) -> None:
         self._api = api
         self._namespace = namespace
         self._checksums = checksums
+        self._upload_stall_timeout = upload_stall_timeout
 
     def _get_namespace(self) -> NamespaceService:
         """Lazy-load namespace service to avoid circular imports."""
@@ -262,6 +266,7 @@ class TransferService:
             auth=self._api.auth,
             verify=self._api.verify,
             allow_insecure_redirects=allow_insecure_redirects,
+            upload_stall_timeout=self._upload_stall_timeout,
         )
 
     def _file_type_or_none(self, path: str) -> Optional[FileType]:

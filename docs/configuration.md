@@ -12,6 +12,7 @@ The configuration options are:
 |-----|------|---------|-------------|
 | `api` | string | - | dCache REST API URL (must start with `https://` and end with `/api/v1` or `/api/v2`) |
 | `channel_timeout` | integer | `3600` | Default SSE channel timeout in seconds |
+| `upload_stall_timeout` | integer | `240` | How long an upload may wait when dCache doesn't accept more data, in seconds, e.g. because a pool is busy with other transfers. After 10 seconds, ADA tells that it is waiting. It doesn't limit the total time of an upload. Should be longer than `webdav.mover.timeout` in dCache (default 3 minutes) |
 | `debug` | boolean | `false` | Log API requests and responses; `ada-cli` shows them, like `--debug` |
 | `tokenfile` | string | — | Default token file path (precedence over tokenclient and netrcfile) |
 | `tokenclient` | string | — | Default OIDC client config to use (needs oidc-agent, precedence over netrcfile) |
@@ -85,6 +86,7 @@ Environment variables override config file values. They are checked after loadin
 | `ada_api` | `api` | dCache API URL |
 | `ada_debug` | `debug` | Enable debug output (`true`/`false`) |
 | `ada_channel_timeout` | `channel_timeout` | SSE channel timeout |
+| `ada_upload_stall_timeout` | `upload_stall_timeout` | How long an upload may wait when dCache doesn't accept more data, in seconds |
 | `ada_igtf` | `igtf` | Use IGTF certificates |
 | `ada_tokenfile` | `tokenfile` | Token file path (precedence over tokenclient and ada_netrcfile)|
 | `ada_tokenclient` | `tokenclient` | OIDC client config (needs oidc-agent, precedence over ada_netrcfile)|
