@@ -3124,7 +3124,8 @@ with usage and limits in bytes for tape (custodial) and disk
 or the caveats of a macaroon (e.g. <code class="docutils literal notranslate"><span class="pre">before</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>,
 <code class="docutils literal notranslate"><span class="pre">activity</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code>). If a macaroon has more than one
 caveat of the same kind, only the first is included; use
-<a class="reference internal" href="#ada.client.AdaClient.token_properties" title="ada.client.AdaClient.token_properties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">token_properties()</span></code></a> to get them all.</p>
+<a class="reference internal" href="#ada.client.AdaClient.token_properties" title="ada.client.AdaClient.token_properties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">token_properties()</span></code></a> to get them all. A macaroon without
+<code class="docutils literal notranslate"><span class="pre">activity</span></code> allows all activities.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the client does not use token
@@ -3153,7 +3154,8 @@ A repeated <code class="docutils literal notranslate"><span class="pre">path</sp
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The (name, value) pairs of the claims (OIDC token) or
-caveats (macaroon).</p>
+caveats (macaroon). A macaroon without <code class="docutils literal notranslate"><span class="pre">activity</span></code> allows
+all activities.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the client does not use token
@@ -3195,7 +3197,9 @@ that door.</p></li>
 <li><p><strong>permissions</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Activities to allow, comma-separated or as a
 list: <code class="docutils literal notranslate"><span class="pre">DOWNLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">UPLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span></code>, <code class="docutils literal notranslate"><span class="pre">MANAGE</span></code>,
 <code class="docutils literal notranslate"><span class="pre">LIST</span></code>, <code class="docutils literal notranslate"><span class="pre">READ_METADATA</span></code>, <code class="docutils literal notranslate"><span class="pre">UPDATE_METADATA</span></code>,
-<code class="docutils literal notranslate"><span class="pre">STAGE</span></code>, or <code class="docutils literal notranslate"><span class="pre">ALL</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">STAGE</span></code>, or <code class="docutils literal notranslate"><span class="pre">ALL</span></code>. With <code class="docutils literal notranslate"><span class="pre">ALL</span></code>, the macaroon gets no
+<code class="docutils literal notranslate"><span class="pre">activity</span></code> caveat, which means that it allows all
+activities.</p></li>
 <li><p><strong>duration</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Validity, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;30m&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;12h&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;7d&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;1d12h&quot;</span></code> or ISO 8601 <code class="docutils literal notranslate"><span class="pre">&quot;PT12H&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">m</span></code> means minutes;
 months and years are not supported. dCache may refuse a
@@ -4264,7 +4268,8 @@ caveat), False if it is a <code class="docutils literal notranslate"><span class
 <dt class="sig sig-object py" id="ada.models.MacaroonResult.properties">
 <span class="sig-name descname"><span class="pre">properties</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#ada.models.MacaroonResult.properties" title="Link to this definition"></a></dt>
 <dd><p>The macaroon’s caveats, as decoded by ADA (without the signature),
-e.g. <code class="docutils literal notranslate"><span class="pre">before</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">activity</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code>, <code class="docutils literal notranslate"><span class="pre">iid</span></code>.</p>
+e.g. <code class="docutils literal notranslate"><span class="pre">before</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">activity</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code>, <code class="docutils literal notranslate"><span class="pre">iid</span></code>. Without
+<code class="docutils literal notranslate"><span class="pre">activity</span></code>, the macaroon allows all activities.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -5874,7 +5879,8 @@ with usage and limits in bytes for tape (custodial) and disk
 or the caveats of a macaroon (e.g. <code class="docutils literal notranslate"><span class="pre">before</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>,
 <code class="docutils literal notranslate"><span class="pre">activity</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code>). If a macaroon has more than one
 caveat of the same kind, only the first is included; use
-<a class="reference internal" href="#ada.AdaClient.token_properties" title="ada.AdaClient.token_properties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">token_properties()</span></code></a> to get them all.</p>
+<a class="reference internal" href="#ada.AdaClient.token_properties" title="ada.AdaClient.token_properties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">token_properties()</span></code></a> to get them all. A macaroon without
+<code class="docutils literal notranslate"><span class="pre">activity</span></code> allows all activities.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the client does not use token
@@ -5903,7 +5909,8 @@ A repeated <code class="docutils literal notranslate"><span class="pre">path</sp
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The (name, value) pairs of the claims (OIDC token) or
-caveats (macaroon).</p>
+caveats (macaroon). A macaroon without <code class="docutils literal notranslate"><span class="pre">activity</span></code> allows
+all activities.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the client does not use token
@@ -5945,7 +5952,9 @@ that door.</p></li>
 <li><p><strong>permissions</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Activities to allow, comma-separated or as a
 list: <code class="docutils literal notranslate"><span class="pre">DOWNLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">UPLOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span></code>, <code class="docutils literal notranslate"><span class="pre">MANAGE</span></code>,
 <code class="docutils literal notranslate"><span class="pre">LIST</span></code>, <code class="docutils literal notranslate"><span class="pre">READ_METADATA</span></code>, <code class="docutils literal notranslate"><span class="pre">UPDATE_METADATA</span></code>,
-<code class="docutils literal notranslate"><span class="pre">STAGE</span></code>, or <code class="docutils literal notranslate"><span class="pre">ALL</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">STAGE</span></code>, or <code class="docutils literal notranslate"><span class="pre">ALL</span></code>. With <code class="docutils literal notranslate"><span class="pre">ALL</span></code>, the macaroon gets no
+<code class="docutils literal notranslate"><span class="pre">activity</span></code> caveat, which means that it allows all
+activities.</p></li>
 <li><p><strong>duration</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Validity, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;30m&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;12h&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;7d&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;1d12h&quot;</span></code> or ISO 8601 <code class="docutils literal notranslate"><span class="pre">&quot;PT12H&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">m</span></code> means minutes;
 months and years are not supported. dCache may refuse a
