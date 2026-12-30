@@ -128,6 +128,11 @@ class AdaClient:
             or writable by others.
         FileNotFoundError: If the token or netrc file does not exist.
 
+    A macaroon may allow only certain activities. If it doesn't allow what
+    a method needs, the method raises
+    :class:`~ada.exceptions.AdaTokenPermissionError` before it sends the
+    request.
+
     Example::
 
         from ada import AdaClient

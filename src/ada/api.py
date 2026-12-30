@@ -344,6 +344,13 @@ class DcacheAPI:
 
     # ---- HTTP Methods ----
 
+    def check_activity(self, purpose: str, *activities: str) -> None:
+        """Check that a macaroon allows an operation, before requesting it.
+
+        See :meth:`ada.auth.AuthProvider.check_activity`.
+        """
+        self.auth.check_activity(purpose, *activities)
+
     def get(
         self,
         endpoint: str,

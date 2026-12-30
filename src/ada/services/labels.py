@@ -62,6 +62,7 @@ class LabelService:
         Raises:
             AdaPathError: If the path is a directory.
         """
+        self._api.check_activity(f"set labels on '{path}'", "UPDATE_METADATA")
         self._ensure_file(path)
         encoded = encode_path(path)
         self._api.post(
@@ -115,6 +116,7 @@ class LabelService:
             labels = self.list(path)
             if not labels:
                 return "No labels to remove."
+            self._api.check_activity(f"remove labels from '{path}'", "UPDATE_METADATA")
             for lbl in labels:
                 self._api.post(
                     f"namespace/{encoded}", json={"action": "rm-label", "label": lbl}
@@ -124,6 +126,7 @@ class LabelService:
         if not label:
             raise AdaValidationError("Specify a label to remove, or use all_labels=True")
 
+        self._api.check_activity(f"remove labels from '{path}'", "UPDATE_METADATA")
         self._api.post(
             f"namespace/{encoded}", json={"action": "rm-label", "label": label}
         )

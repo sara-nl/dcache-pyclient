@@ -60,6 +60,7 @@ class XattrService:
         if isinstance(attributes, str):
             attributes = to_json(attributes)
 
+        self._api.check_activity(f"set extended attributes on '{path}'", "UPDATE_METADATA")
         self._ensure_file(path)
         encoded = encode_path(path)
         self._api.post(
@@ -139,6 +140,7 @@ class XattrService:
             names = list(self.list(path))
             if not names:
                 return "No attributes to remove."
+            self._api.check_activity(f"remove extended attributes from '{path}'", "UPDATE_METADATA")
             self._api.post(
                 f"namespace/{encoded}", json={"action": "rm-xattr", "names": names}
             )
@@ -149,6 +151,7 @@ class XattrService:
                 "Specify an attribute key to remove, or use all_keys=True."
             )
 
+        self._api.check_activity(f"remove extended attributes from '{path}'", "UPDATE_METADATA")
         self._api.post(
             f"namespace/{encoded}", json={"action": "rm-xattr", "names": [key]}
         )
