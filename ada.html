@@ -194,6 +194,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.debug"><code class="docutils literal notranslate"><span class="pre">AdaConfig.debug</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.igtf"><code class="docutils literal notranslate"><span class="pre">AdaConfig.igtf</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.channel_timeout"><code class="docutils literal notranslate"><span class="pre">AdaConfig.channel_timeout</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.upload_stall_timeout"><code class="docutils literal notranslate"><span class="pre">AdaConfig.upload_stall_timeout</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.tokenfile"><code class="docutils literal notranslate"><span class="pre">AdaConfig.tokenfile</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.tokenclient"><code class="docutils literal notranslate"><span class="pre">AdaConfig.tokenclient</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.netrcfile"><code class="docutils literal notranslate"><span class="pre">AdaConfig.netrcfile</span></code></a></li>
@@ -385,10 +386,12 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#module-ada.webdav">ada.webdav module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.CONNECT_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">CONNECT_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.SEND_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">SEND_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.DOWNLOAD_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">DOWNLOAD_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.UPLOAD_ANSWER_TIMEOUT"><code class="docutils literal notranslate"><span class="pre">UPLOAD_ANSWER_TIMEOUT</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.PROGRESS_INTERVAL"><code class="docutils literal notranslate"><span class="pre">PROGRESS_INTERVAL</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.STALL_NOTICE_DELAY"><code class="docutils literal notranslate"><span class="pre">STALL_NOTICE_DELAY</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.discover_webdav_door"><code class="docutils literal notranslate"><span class="pre">discover_webdav_door()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.WebdavClient"><code class="docutils literal notranslate"><span class="pre">WebdavClient</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#ada.webdav.WebdavClient.url_for"><code class="docutils literal notranslate"><span class="pre">WebdavClient.url_for()</span></code></a></li>
@@ -2204,8 +2207,8 @@ the <code class="docutils literal notranslate"><span class="pre">ada</span></cod
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If no API URL is given, or it does not start
-    with <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If no API URL is given, it does not start with
+    <code class="docutils literal notranslate"><span class="pre">https://</span></code>, or <code class="docutils literal notranslate"><span class="pre">upload_stall_timeout</span></code> is not valid.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, the
     credentials can’t be read (e.g. a missing proxy file),
     <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty, or <code class="docutils literal notranslate"><span class="pre">tokenclient</span></code> is
@@ -3265,7 +3268,7 @@ existing <code class="docutils literal notranslate"><span class="pre">~/.ada/ada
 </dl>
 <dl class="py class">
 <dt class="sig sig-object py" id="ada.config.AdaConfig">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.config.</span></span><span class="sig-name descname"><span class="pre">AdaConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">igtf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">channel_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenclient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">netrcfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">macaroon_ip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">curl_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.config.AdaConfig" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.config.</span></span><span class="sig-name descname"><span class="pre">AdaConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">igtf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">channel_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upload_stall_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenclient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">netrcfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">macaroon_ip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">curl_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.config.AdaConfig" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Configuration for ADA, assembled from config files, environment
 variables and arguments. Created by <a class="reference internal" href="#ada.config.load_config" title="ada.config.load_config"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_config()</span></code></a>.</p>
@@ -3295,6 +3298,14 @@ certificates (<code class="docutils literal notranslate"><span class="pre">igtf<
 <span class="sig-name descname"><span class="pre">channel_timeout</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3600</span></span><a class="headerlink" href="#ada.config.AdaConfig.channel_timeout" title="Link to this definition"></a></dt>
 <dd><p>Timeout in seconds for event channels (<code class="docutils literal notranslate"><span class="pre">channel_timeout</span></code>,
 <code class="docutils literal notranslate"><span class="pre">$ada_channel_timeout</span></code>). Not used yet.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ada.config.AdaConfig.upload_stall_timeout">
+<span class="sig-name descname"><span class="pre">upload_stall_timeout</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#ada.config.AdaConfig.upload_stall_timeout" title="Link to this definition"></a></dt>
+<dd><p>Seconds that an upload may wait until more data can be sent, e.g.
+because the pool is busy (<code class="docutils literal notranslate"><span class="pre">upload_stall_timeout</span></code>,
+<code class="docutils literal notranslate"><span class="pre">$ada_upload_stall_timeout</span></code>). None means the default, 240.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -3360,9 +3371,9 @@ minutes. So check the path before sending anything.</p>
 <p>All config files found are read, the lowest precedence first, so a
 file only needs to set the values it wants to override. Then the
 environment variables (<code class="docutils literal notranslate"><span class="pre">ada_api</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_debug</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ada_channel_timeout</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_igtf</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_tokenfile</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ada_tokenclient</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_netrcfile</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_macaroon_ip</span></code>)
-override the files.</p>
+<code class="docutils literal notranslate"><span class="pre">ada_channel_timeout</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_upload_stall_timeout</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_igtf</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ada_tokenfile</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_tokenclient</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_netrcfile</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ada_macaroon_ip</span></code>) override the files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>paths</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>) – Config files to read, highest precedence first. Files
@@ -3374,7 +3385,11 @@ defaults.</p>
 <dd class="field-even"><p>The configuration.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaSecurityError" title="ada.exceptions.AdaSecurityError"><strong>AdaSecurityError</strong></a> – If a config file is writable by others.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="#ada.exceptions.AdaSecurityError" title="ada.exceptions.AdaSecurityError"><strong>AdaSecurityError</strong></a> – If a config file is writable by others.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">upload_stall_timeout</span></code> is not a positive
+    whole number.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#ada.config.AdaConfig" title="ada.config.AdaConfig"><em>AdaConfig</em></a></p>
@@ -4512,9 +4527,18 @@ a different host and/or port than the REST API.</p>
 since the same credentials (bearer token, netrc, X.509 proxy) are valid
 for both.</p>
 <dl class="py data">
+<dt class="sig sig-object py" id="ada.webdav.CONNECT_TIMEOUT">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">CONNECT_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">30.0</span></span><a class="headerlink" href="#ada.webdav.CONNECT_TIMEOUT" title="Link to this definition"></a></dt>
+<dd><p>Seconds to wait for a connection.</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="ada.webdav.SEND_TIMEOUT">
-<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">SEND_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">30.0</span></span><a class="headerlink" href="#ada.webdav.SEND_TIMEOUT" title="Link to this definition"></a></dt>
-<dd><p>Seconds to wait for a connection, or until more data can be sent.</p>
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">SEND_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">240.0</span></span><a class="headerlink" href="#ada.webdav.SEND_TIMEOUT" title="Link to this definition"></a></dt>
+<dd><p>Seconds to wait until more data of an upload can be sent. While all
+movers of a pool are busy, a transfer waits in a queue and the door
+doesn’t read the data. By default, the door gives up after 3 minutes
+(<code class="docutils literal notranslate"><span class="pre">webdav.mover.timeout</span></code>), so wait longer, to get its answer.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -4535,6 +4559,12 @@ checksum before dCache answers, so large files get more time.</p>
 <dt class="sig sig-object py" id="ada.webdav.PROGRESS_INTERVAL">
 <span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">PROGRESS_INTERVAL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">60.0</span></span><a class="headerlink" href="#ada.webdav.PROGRESS_INTERVAL" title="Link to this definition"></a></dt>
 <dd><p>Seconds between two progress messages in the debug output.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="ada.webdav.STALL_NOTICE_DELAY">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">STALL_NOTICE_DELAY</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10.0</span></span><a class="headerlink" href="#ada.webdav.STALL_NOTICE_DELAY" title="Link to this definition"></a></dt>
+<dd><p>Seconds that a transfer waits before the user is told about it.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -4571,7 +4601,7 @@ the remote path (e.g. <code class="docutils literal notranslate"><span class="pr
 
 <dl class="py class">
 <dt class="sig sig-object py" id="ada.webdav.WebdavClient">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">WebdavClient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">door</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_insecure_redirects</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.webdav.WebdavClient" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">WebdavClient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">door</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_insecure_redirects</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upload_stall_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.webdav.WebdavClient" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Streaming upload/download over WebDAV, reusing an AuthProvider.</p>
 <p>By default, redirects are only followed if they stay on https: a
@@ -4583,8 +4613,10 @@ door, not to the target of a redirect: a door may redirect a
 transfer to a pool, with a URL that authorizes the transfer by
 itself.</p>
 <p>A transfer may take as long as it needs, but not without progress:
-it fails if no data can be sent for 30 seconds or no data arrives for
-5 minutes. When all data of an upload has been sent, dCache gets 10
+it fails if no data can be sent for 4 minutes (see
+<code class="docutils literal notranslate"><span class="pre">upload_stall_timeout</span></code>) or no data arrives for 5 minutes. After 10
+seconds without progress, it logs a warning on the <code class="docutils literal notranslate"><span class="pre">ada.webdav</span></code>
+logger. When all data of an upload has been sent, dCache gets 10
 minutes to answer, plus 1 minute for every 5 GB, since it may have to
 compute the checksum.</p>
 <dl class="field-list simple">
@@ -4597,6 +4629,9 @@ API.</p></li>
 <li><p><strong>verify</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Verify the server’s TLS certificate.</p></li>
 <li><p><strong>allow_insecure_redirects</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Also follow redirects to plain
 <code class="docutils literal notranslate"><span class="pre">http://</span></code> addresses.</p></li>
+<li><p><strong>upload_stall_timeout</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>]</em>) – Seconds that an upload may wait until more
+data can be sent, e.g. because the pool is busy. Defaults
+to <a class="reference internal" href="#ada.webdav.SEND_TIMEOUT" title="ada.webdav.SEND_TIMEOUT"><code class="xref py py-data docutils literal notranslate"><span class="pre">SEND_TIMEOUT</span></code></a>.</p></li>
 </ul>
 </dd>
 </dl>
@@ -4910,8 +4945,8 @@ the <code class="docutils literal notranslate"><span class="pre">ada</span></cod
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
-<li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If no API URL is given, or it does not start
-    with <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If no API URL is given, it does not start with
+    <code class="docutils literal notranslate"><span class="pre">https://</span></code>, or <code class="docutils literal notranslate"><span class="pre">upload_stall_timeout</span></code> is not valid.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If no authentication method is found, the
     credentials can’t be read (e.g. a missing proxy file),
     <code class="docutils literal notranslate"><span class="pre">$BEARER_TOKEN</span></code> is set but empty, or <code class="docutils literal notranslate"><span class="pre">tokenclient</span></code> is
