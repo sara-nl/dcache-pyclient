@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
 import pytest
 
+from ada.cli import commands
 from ada.exceptions import AdaNotFoundError, AdaValidationError
 from ada.models import QuotaInfo, SpaceInfo
 from ada.services.system import SystemService
@@ -104,6 +108,39 @@ class TestPoolgroupsForPath:
         result = svc.poolgroups_for_path("/users/homer/tape")
 
         assert result == ["generic_readtapepools", "generic_writetapepools"]
+
+    @staticmethod
+    def _links(mock_api, links):
+        """A directory with these links: (pool group, preferences)."""
+        mock_api.get.side_effect = [
+            {"fileType": "DIR", "storageClass": "generic:tape", "hsm": "osm"},
+            [{"name": "tape", "units": ["generic:tape@osm"],
+              "links": [f"link{i}" for i in range(len(links))]}],
+            [{"name": f"link{i}", "poolGroups": [poolgroup], "preferences": preferences}
+             for i, (poolgroup, preferences) in enumerate(links)],
+        ]
+        return SystemService(mock_api)
+
+    @pytest.mark.parametrize("links, access", [
+        ([("read", {"read": 10, "write": 0}), ("write", {"read": 10, "write": 1})],
+         {"read": False, "write": True}),
+        # One writable link is enough, in any order
+        ([("both", {"write": 0}), ("both", {"write": 10})], {"both": True}),
+        ([("both", {"write": 10}), ("both", {"write": 0})], {"both": True}),
+        # Not known: don't claim that it's read only
+        ([("unknown", {}), ("missing", None)], {"unknown": True, "missing": True}),
+    ])
+    def test_write_preference(self, mock_api, links, access):
+        assert self._links(mock_api, links).poolgroup_access("/tape") == access
+        svc = self._links(mock_api, links)
+        assert svc.poolgroups_for_path("/tape") == list(access)
+        svc = self._links(mock_api, links)
+        assert svc.poolgroups_for_path("/tape", writable=True) == [p for p in access if access[p]]
+
+    def test_no_writable_poolgroup_raises(self, mock_api):
+        svc = self._links(mock_api, [("read", {"write": 0})])
+        with pytest.raises(AdaNotFoundError, match="No writable pool group.*only reads from: read"):
+            svc.poolgroups_for_path("/tape", writable=True)
 
     @pytest.mark.parametrize("storage_class, units, expected", [
         # The default configuration of dCache only has *@*
@@ -239,3 +276,16 @@ class TestQuota:
         svc = SystemService(mock_api)
 
         assert svc.quota() == []
+
+
+class TestSpaceCommand:
+    def test_marks_read_only_poolgroups(self, capsys, monkeypatch):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.system.poolgroup_access.return_value = {"readpools": False, "writepools": True}
+        client.space.return_value = SpaceInfo(total=10, free=5, precious=0, removable=0)
+        monkeypatch.setattr(commands, "__get_client__", lambda args: client)
+        commands.space(SimpleNamespace(poolgroup="/users/homer/tape"))
+        headers = [line for line in capsys.readouterr().out.splitlines() if line.startswith("[")]
+        assert headers == [
+            "[readpools]  (read only: dCache doesn't store new files here)", "[writepools]"]

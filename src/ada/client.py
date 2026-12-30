@@ -875,8 +875,12 @@ class AdaClient:
         """
         return self.system.space(poolgroup)
 
-    def poolgroups_for_path(self, path: str) -> list[str]:
-        """Find the pool group(s) where new files in a directory are stored.
+    def poolgroups_for_path(self, path: str, writable: bool = False) -> list[str]:
+        """Find the pool group(s) that dCache uses for the files in a directory.
+
+        dCache may only read from some of them, e.g. pool groups for
+        files that were staged from tape. Use ``writable=True`` to find
+        out where new files are stored, and how much space there is.
 
         Only directories are accepted: a file that was moved keeps its
         data in its original pool group, so the result would not be
@@ -884,6 +888,8 @@ class AdaClient:
 
         Args:
             path: dCache path of a directory.
+            writable: Return only the pool groups where dCache can store
+                new files.
 
         Returns:
             Names of the pool groups, to use with :meth:`space`.
@@ -891,9 +897,10 @@ class AdaClient:
         Raises:
             AdaValidationError: If the path is a file.
             AdaNotFoundError: If the path does not exist, or no pool
-                group could be found for it.
+                group (or, with ``writable``, no writable one) could be
+                found for it.
         """
-        return self.system.poolgroups_for_path(path)
+        return self.system.poolgroups_for_path(path, writable=writable)
 
     def quota(self) -> list[QuotaInfo]:
         """Get the storage quotas of your user and your primary group.

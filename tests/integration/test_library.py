@@ -49,6 +49,9 @@ class TestSpace:
         poolgroups = ada_client.poolgroups_for_path(testdir_path)
         assert poolgroups
         assert set(poolgroups) <= set(ada_client.space())
+        writable = ada_client.poolgroups_for_path(testdir_path, writable=True)
+        assert writable
+        assert set(writable) <= set(poolgroups)
 
     def test_space_of_poolgroup(self, ada_client, raw_api_get, testdir_path):
         for poolgroup in ada_client.poolgroups_for_path(testdir_path):

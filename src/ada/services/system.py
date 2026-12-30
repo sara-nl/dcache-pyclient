@@ -105,8 +105,36 @@ class SystemService:
         data = self._api.get("poolgroups")
         return [item.get("name", str(item)) for item in data]
 
-    def poolgroups_for_path(self, path: str) -> list[str]:
+    def poolgroups_for_path(self, path: str, writable: bool = False) -> list[str]:
         """Resolve which pool group(s) serve a namespace directory.
+
+        See :meth:`poolgroup_access` for how they are found.
+
+        Args:
+            path: dCache path of a directory.
+            writable: Return only the pool groups where dCache can store
+                new files, not those that it only reads from.
+
+        Returns:
+            Names of the pool groups, to use with :meth:`space`.
+
+        Raises:
+            AdaValidationError: If path is a file, not a directory.
+            AdaNotFoundError: If no (writable) pool group could be found.
+        """
+        access = self.poolgroup_access(path)
+        if not writable:
+            return list(access)
+        poolgroups = [name for name, can_write in access.items() if can_write]
+        if not poolgroups:
+            raise AdaNotFoundError(
+                f"No writable pool group found for path '{path}'. dCache only "
+                f"reads from: {', '.join(access)}."
+            )
+        return poolgroups
+
+    def poolgroup_access(self, path: str) -> dict[str, bool]:
+        """Find the pool groups of a directory, and whether they are writable.
 
         Follows the same chain dCache itself uses to pick a pool group
         for a path: storage class + HSM identify a storage unit, which
@@ -122,11 +150,16 @@ class SystemService:
         group than the one its data actually lives in, making pool
         group resolution for a file unreliable.
 
+        dCache never writes through a link with write preference 0. A
+        pool group that has only such links holds e.g. files that were
+        staged from tape.
+
         Args:
             path: dCache path of a directory.
 
         Returns:
-            Names of the pool groups, to use with :meth:`space`.
+            For each pool group, by name, whether dCache can store new
+            files there.
 
         Raises:
             AdaValidationError: If path is a file, not a directory.
@@ -166,12 +199,13 @@ class SystemService:
                 f"No link found for storage unit '{unit}' (path '{path}')."
             )
 
-        poolgroups: list[str] = []
+        poolgroups: dict[str, bool] = {}
         for link in self._api.get("links"):
             if link.get("name") in link_names:
+                # Without a preference, we can't tell that it's not writable.
+                writable = (link.get("preferences") or {}).get("write", 1) > 0
                 for poolgroup in link.get("poolGroups", []):
-                    if poolgroup not in poolgroups:
-                        poolgroups.append(poolgroup)
+                    poolgroups[poolgroup] = poolgroups.get(poolgroup, False) or writable
         if not poolgroups:
             raise AdaNotFoundError(
                 f"No pool group found for path '{path}' (unit '{unit}')."
