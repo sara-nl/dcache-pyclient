@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
-from ada.auth import NetrcAuth, TokenAuth
+from ada.auth import NetrcAuth, TokenAuth, TokenFileAuth, TokenOidcAgentAuth
 from ada.client import AdaClient
 from ada.exceptions import AdaTokenPermissionError
 from ada.services.macaroon import ACTIVITIES
@@ -144,9 +147,41 @@ def test_message(make_macaroon_token, activity, allowed):
         auth.check_activity("list directory '/d'", "LIST")
     assert str(exc_info.value) == (
         "Your macaroon doesn't allow LIST, which is needed to list directory '/d'. "
-        f"It allows: {allowed}. Use a macaroon with the LIST activity. "
-        "'ada-cli viewtoken' shows what your macaroon allows."
+        f"It allows: {allowed}. Use a macaroon with the LIST activity."
     )
+
+
+@pytest.mark.parametrize("source, command", [
+    ("$BEARER_TOKEN", "ada-cli viewtoken"),
+    ("token.conf", "ada-cli viewtoken {dir}/token.conf"),
+    ("my token.conf", "ada-cli viewtoken '{dir}/my token.conf'"),
+    ("oidc-agent", "ada-cli --tokenclient my-account viewtoken"),
+    ("direct", None),  # a library user gave the token
+])
+def test_how_to_view_the_token(
+        tmp_path, monkeypatch, make_macaroon_token, make_jwt_token, source, command):
+    token = make_macaroon_token(before="2099-01-01T00:00:00Z", activity="LIST")
+    if source.endswith(".conf"):
+        path = tmp_path / source
+        path.write_text(token)
+        path.chmod(0o600)
+        auth = TokenFileAuth(str(path))
+    elif source == "oidc-agent":
+        agent = SimpleNamespace(
+            get_access_token=lambda client, **kwargs: make_jwt_token(scope="storage.read:/"))
+        monkeypatch.setitem(sys.modules, "liboidcagent", agent)
+        auth = TokenOidcAgentAuth("my-account")
+    else:
+        auth = TokenAuth(token, source=source)
+
+    checks = [lambda: auth.validate(command="stage")]
+    if source != "oidc-agent":
+        checks.append(lambda: auth.check_activity("delete '/f'", "DELETE"))
+    for check in checks:
+        with pytest.raises(AdaTokenPermissionError) as exc_info:
+            check()
+        _, _, hint = str(exc_info.value).partition(" To see all properties of your token:\n    ")
+        assert hint == (command or "").format(dir=tmp_path)
 
 
 def test_netrc_is_not_checked(tmp_path):

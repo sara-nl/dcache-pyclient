@@ -23,12 +23,14 @@ import os
 import base64
 import json
 import re
+import shlex
 import time
 from datetime import datetime, timezone
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Iterator, Optional
 from urllib.parse import parse_qs, urlparse
 import ssl
 
@@ -232,11 +234,30 @@ class TokenAuth(AuthProvider):
         )
 
     def validate(self, command: Optional[str] = None) -> None:
-        validate_token(self.token, source=self.source, command=command)
+        with self._view_hint():
+            validate_token(self.token, source=self.source, command=command)
 
     def check_activity(self, purpose: str, *activities: str) -> None:
         if is_macaroon(self.token):
-            _check_macaroon_activity(decode_macaroon_raw(self.token), purpose, *activities)
+            with self._view_hint():
+                _check_macaroon_activity(decode_macaroon_raw(self.token), purpose, *activities)
+
+    def _view_command(self) -> Optional[str]:
+        """The command that shows this token; None if we can't tell."""
+        return "ada-cli viewtoken" if self.source == "$BEARER_TOKEN" else None
+
+    @contextmanager
+    def _view_hint(self) -> Iterator[None]:
+        """Add to a permission error how to see what the token allows."""
+        try:
+            yield
+        except AdaTokenPermissionError as exc:
+            command = self._view_command()
+            if command is None:
+                raise
+            raise AdaTokenPermissionError(
+                f"{exc} To see all properties of your token:\n    {command}"
+            ) from None
 
     def view_token(self) -> dict[str, Any]:
         if is_jwt(self.token):
@@ -300,6 +321,9 @@ class TokenFileAuth(TokenAuth):
         #: the file has none.
         self.door = found.door
 
+    def _view_command(self) -> str:
+        return f"ada-cli viewtoken {shlex.quote(self.tokenfile)}"
+
 
 class TokenOidcAgentAuth(TokenAuth):
     '''Bearer token authentication, with OIDC tokens from oidc-agent.
@@ -336,6 +360,9 @@ class TokenOidcAgentAuth(TokenAuth):
         
         source = f"oidc-agent : {client}"
         super().__init__(token, source)
+
+    def _view_command(self) -> str:
+        return f"ada-cli --tokenclient {shlex.quote(self.client)} viewtoken"
 
     def _get_token(self) -> str:
         return self.agent.get_access_token(self.client, **self.token_options)
@@ -1362,7 +1389,6 @@ def _validate_jwt(token: str, source: str, command: Optional[str]) -> None:
             raise AdaTokenPermissionError(
                 "You want to stage data from tape, but your OIDC token "
                 "does not have the storage.stage permission in its scope. "
-                "You can check this with 'ada-cli viewtoken'. "
                 "Please use an OIDC token with 'storage.stage' in its scope."
             )
 
@@ -1397,8 +1423,7 @@ def _check_macaroon_activity(decoded: str, purpose: str, *activities: str) -> No
     raise AdaTokenPermissionError(
         f"Your macaroon doesn't allow {needed}, which is needed to {purpose}. "
         f"It allows: {','.join(allowed) or 'nothing'}. "
-        f"Use a macaroon with the {needed} activity. "
-        "'ada-cli viewtoken' shows what your macaroon allows."
+        f"Use a macaroon with the {needed} activity."
     )
 
 
