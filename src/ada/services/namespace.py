@@ -90,6 +90,7 @@ class NamespaceService:
 
         # Get list of paths
         target_paths = resolve_paths(paths, from_file)
+        self._api.check_paths(target_paths)
 
         results: list[FileInfo] = []
         for path in target_paths:

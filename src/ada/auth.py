@@ -22,6 +22,7 @@ import logging
 import os
 import base64
 import json
+import posixpath
 import re
 import shlex
 import time
@@ -189,6 +190,29 @@ class AuthProvider(ABC):
                 activities.
         """
 
+    def macaroon_path(self) -> Optional[str]:
+        """Get the path that a macaroon is restricted to.
+
+        Returns:
+            The path, or None if there is none to compare with a dCache
+            path: other credentials, a macaroon without a ``path``
+            caveat, or one with a ``root`` caveat, which changes what
+            paths mean.
+        """
+        return None
+
+    def path_hint(self, path: str) -> str:
+        """Explain why dCache may have refused a path.
+
+        Args:
+            path: The dCache path that was refused.
+
+        Returns:
+            An explanation if the path is outside the path of the
+            macaroon; otherwise an empty string.
+        """
+        return ""
+
     def get_httpx_auth(self) -> Any:
         """Get httpx credentials, for methods that need them.
 
@@ -241,6 +265,23 @@ class TokenAuth(AuthProvider):
         if is_macaroon(self.token):
             with self._view_hint():
                 _check_macaroon_activity(decode_macaroon_raw(self.token), purpose, *activities)
+
+    def macaroon_path(self) -> Optional[str]:
+        token = self.token
+        return _macaroon_path(decode_macaroon_raw(token)) if is_macaroon(token) else None
+
+    def path_hint(self, path: str) -> str:
+        allowed = self.macaroon_path()
+        if allowed is None or not is_outside(path, allowed):
+            return ""
+        hint = (
+            f"Your macaroon is for '{allowed}'. Check the path, or use a "
+            "macaroon that includes it."
+        )
+        command = self._view_command()
+        if command:
+            hint += f" To see all properties of your token:\n    {command}"
+        return hint
 
     def _view_command(self) -> Optional[str]:
         """The command that shows this token; None if we can't tell."""
@@ -1147,6 +1188,43 @@ def macaroon_properties(decoded_text: str) -> list[tuple[str, str]]:
 def _caveat_values(decoded_text: str, name: str) -> list[str]:
     """Get the values of all caveats of one kind, in order."""
     return [value for key, value in macaroon_properties(decoded_text) if key == name]
+
+
+def _macaroon_path(decoded_text: str) -> Optional[str]:
+    """Get the path that a macaroon is restricted to.
+
+    Each ``path`` caveat is relative to the one before it; see
+    :func:`macaroon_properties`.
+    """
+    paths = _caveat_values(decoded_text, "path")
+    if not paths or _caveat_values(decoded_text, "root"):
+        return None
+    return _clean_path("/".join(paths))
+
+
+def _clean_path(path: str) -> str:
+    """Resolve ``..``, ``.`` and extra slashes in a path, like dCache does."""
+    return posixpath.normpath("/" + path.lstrip("/"))
+
+
+def is_outside(path: str, allowed: str) -> bool:
+    """Whether a path is neither in, equal to nor above another path.
+
+    A macaroon for ``/data/a`` gives access to what is in it, and to the
+    directories above it (``/data`` and ``/``), but not to ``/data/ab``.
+
+    This compares only the text. dCache may still allow a path that is
+    outside, because it resolves symlinks before it compares them.
+
+    Args:
+        path: The dCache path to check.
+        allowed: The path that the macaroon is restricted to.
+    """
+    parts = _clean_path(path).strip("/").split("/")
+    allowed_parts = _clean_path(allowed).strip("/").split("/")
+    if parts == [""] or allowed_parts == [""]:
+        return False
+    return any(a != b for a, b in zip(parts, allowed_parts))
 
 
 def decode_macaroon(token: str) -> dict[str, str]:

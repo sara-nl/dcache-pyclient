@@ -131,7 +131,8 @@ class AdaClient:
     A macaroon may allow only certain activities. If it doesn't allow what
     a method needs, the method raises
     :class:`~ada.exceptions.AdaTokenPermissionError` before it sends the
-    request.
+    request. If dCache refuses a path that is outside the macaroon's path,
+    the message of the :class:`~ada.exceptions.AdaForbiddenError` says so.
 
     Example::
 
