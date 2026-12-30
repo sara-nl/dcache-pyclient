@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ada.auth import AuthProvider
+from ada.auth import AuthProvider, is_outside
 from ada.exceptions import (
     AdaAPIAddressError,
     AdaAPIError,
@@ -350,6 +350,33 @@ class DcacheAPI:
         See :meth:`ada.auth.AuthProvider.check_activity`.
         """
         self.auth.check_activity(purpose, *activities)
+
+    def check_paths(self, paths: list[str]) -> None:
+        """Check that a macaroon gives access to all paths, before using them.
+
+        For operations on several paths, and for bulk requests: dCache
+        accepts those with a path that the macaroon doesn't allow, and
+        that path only fails later.
+
+        Only a path that seems to be outside the macaroon's path costs a
+        request: dCache decides, because it may be a symlink to a path
+        that is allowed.
+
+        Args:
+            paths: The dCache paths.
+
+        Raises:
+            AdaForbiddenError: If dCache refuses a path.
+        """
+        allowed = self.auth.macaroon_path()
+        if allowed is None:
+            return
+        for path in paths:
+            if is_outside(path, allowed):
+                try:
+                    self.get(f"namespace/{encode_path(path)}")
+                except AdaNotFoundError:
+                    pass  # it is allowed; let the operation handle this
 
     def get(
         self,
@@ -790,8 +817,10 @@ class DcacheAPI:
             )
         if status == 403:
             path = self._namespace_path(response.url)
+            message = f"Permission denied: {path if path is not None else response.url}"
+            hint = self.auth.path_hint(path) if path is not None else ""
             raise AdaForbiddenError(
-                f"Permission denied: {path if path is not None else response.url}",
+                f"{message}. {hint}" if hint else message,
                 response_body=response.text,
             )
         if status == 422:

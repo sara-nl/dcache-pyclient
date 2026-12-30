@@ -74,25 +74,24 @@ class StagingService:
                 neither of ``paths`` and ``from_file`` are given, or
                 ``from_file`` contains no paths.
             FileNotFoundError: If ``from_file`` does not exist.
-            AdaForbiddenError: If the server refuses the request (HTTP
-                403 or 422), e.g. because staging directories
-                (recursively) is not allowed.
+            AdaForbiddenError: If the macaroon gives no access to a path,
+                or the server refuses the request (HTTP 403 or 422), e.g.
+                because staging directories (recursively) is not allowed.
             AdaAPIError: If the request fails otherwise.
         """
         lifetime_value, lifetime_unit = parse_lifetime(lifetime)
+        target_paths = resolve_paths(paths, from_file)
+        self._api.check_paths(target_paths)
 
         # Determine expand mode based on recursive flag
         if recursive:
             expand = "ALL"
         else:
-            # Get list of paths
-            target_paths = resolve_paths(paths, from_file)
             # Check if any path is a directory
             ns = self._get_namespace()
             has_dir = any(ns.is_dir(p) for p in target_paths)
             expand = "TARGETS" if has_dir else "NONE"
 
-        target_paths = resolve_paths(paths, from_file)
         lifetime_millis = self._lifetime_to_millis(lifetime_value, lifetime_unit)
 
         body = {
@@ -166,12 +165,13 @@ class StagingService:
                 ``from_file`` are given, or ``from_file`` contains no
                 paths.
             FileNotFoundError: If ``from_file`` does not exist.
-            AdaForbiddenError: If the server refuses the request (HTTP
-                403 or 422), e.g. because unstaging directories
-                (recursively) is not allowed.
+            AdaForbiddenError: If the macaroon gives no access to a path,
+                or the server refuses the request (HTTP 403 or 422), e.g.
+                because unstaging directories (recursively) is not allowed.
             AdaAPIError: If the request fails otherwise.
         """
         target_paths = resolve_paths(paths, from_file)
+        self._api.check_paths(target_paths)
 
         if recursive:
             expand = "ALL"

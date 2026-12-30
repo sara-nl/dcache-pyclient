@@ -61,8 +61,11 @@ class ChecksumService:
             AdaNotFoundError: If a path does not exist.
             FileNotFoundError: If ``from_file`` does not exist.
         """
+        target_paths = resolve_paths(paths, from_file)
+        self._api.check_paths(target_paths)
+
         results: list[Checksum] = []
-        for path in resolve_paths(paths, from_file):
+        for path in target_paths:
             data = self._get_with_checksums(path)
             if data.get("fileType") == FileType.DIR.value:
                 results.extend(self._checksums_in_dir(path, data, recursive))
