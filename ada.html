@@ -58,6 +58,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#ada.api.build_ssl_kwargs"><code class="docutils literal notranslate"><span class="pre">build_ssl_kwargs()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.api.api_path_error"><code class="docutils literal notranslate"><span class="pre">api_path_error()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.api.DcacheAPI"><code class="docutils literal notranslate"><span class="pre">DcacheAPI</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#ada.api.DcacheAPI.check_activity"><code class="docutils literal notranslate"><span class="pre">DcacheAPI.check_activity()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.api.DcacheAPI.get"><code class="docutils literal notranslate"><span class="pre">DcacheAPI.get()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.api.DcacheAPI.get_absolute"><code class="docutils literal notranslate"><span class="pre">DcacheAPI.get_absolute()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.api.DcacheAPI.post"><code class="docutils literal notranslate"><span class="pre">DcacheAPI.post()</span></code></a></li>
@@ -82,6 +83,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.AuthProvider.expiry_status"><code class="docutils literal notranslate"><span class="pre">AuthProvider.expiry_status()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.AuthProvider.ip_caveat_status"><code class="docutils literal notranslate"><span class="pre">AuthProvider.ip_caveat_status()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.AuthProvider.validate"><code class="docutils literal notranslate"><span class="pre">AuthProvider.validate()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.auth.AuthProvider.check_activity"><code class="docutils literal notranslate"><span class="pre">AuthProvider.check_activity()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.AuthProvider.get_httpx_auth"><code class="docutils literal notranslate"><span class="pre">AuthProvider.get_httpx_auth()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.AuthProvider.get_ssl_context"><code class="docutils literal notranslate"><span class="pre">AuthProvider.get_ssl_context()</span></code></a></li>
 </ul>
@@ -92,6 +94,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.describe"><code class="docutils literal notranslate"><span class="pre">TokenAuth.describe()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.rejection_hint"><code class="docutils literal notranslate"><span class="pre">TokenAuth.rejection_hint()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.validate"><code class="docutils literal notranslate"><span class="pre">TokenAuth.validate()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.check_activity"><code class="docutils literal notranslate"><span class="pre">TokenAuth.check_activity()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.view_token"><code class="docutils literal notranslate"><span class="pre">TokenAuth.view_token()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.token_properties"><code class="docutils literal notranslate"><span class="pre">TokenAuth.token_properties()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.expiry_status"><code class="docutils literal notranslate"><span class="pre">TokenAuth.expiry_status()</span></code></a></li>
@@ -733,6 +736,15 @@ warning.</p></li>
 </dd>
 </dl>
 <dl class="py method">
+<dt class="sig sig-object py" id="ada.api.DcacheAPI.check_activity">
+<span class="sig-name descname"><span class="pre">check_activity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">purpose</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">activities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.api.DcacheAPI.check_activity" title="Link to this definition"></a></dt>
+<dd><p>Check that a macaroon allows an operation, before requesting it.</p>
+<p>See <a class="reference internal" href="#ada.auth.AuthProvider.check_activity" title="ada.auth.AuthProvider.check_activity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">ada.auth.AuthProvider.check_activity()</span></code></a>.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="ada.api.DcacheAPI.get">
 <span class="sig-name descname"><span class="pre">get</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">endpoint</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">accept</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'application/json'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.api.DcacheAPI.get" title="Link to this definition"></a></dt>
 <dd><p>Send a GET request.</p>
@@ -1160,6 +1172,27 @@ is checked.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="ada.auth.AuthProvider.check_activity">
+<span class="sig-name descname"><span class="pre">check_activity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">purpose</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">activities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.AuthProvider.check_activity" title="Link to this definition"></a></dt>
+<dd><p>Check that a macaroon allows an operation, before it is requested.</p>
+<p>Only macaroons are checked: other methods do nothing.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>purpose</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – What the activity is needed for, e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;delete</span> <span class="pre">'/data/file1'&quot;</span></code>, for the error message.</p></li>
+<li><p><strong>*activities</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The activities that allow the operation, e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;DELETE&quot;</span></code>. One of them is enough.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaTokenPermissionError" title="ada.exceptions.AdaTokenPermissionError"><strong>AdaTokenPermissionError</strong></a> – If the macaroon allows none of the
+    activities.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.AuthProvider.get_httpx_auth">
 <span class="sig-name descname"><span class="pre">get_httpx_auth</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.AuthProvider.get_httpx_auth" title="Link to this definition"></a></dt>
 <dd><p>Get httpx credentials, for methods that need them.</p>
@@ -1285,6 +1318,27 @@ is checked.</p>
     operation.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the credentials can’t be decoded.</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ada.auth.TokenAuth.check_activity">
+<span class="sig-name descname"><span class="pre">check_activity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">purpose</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">activities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.TokenAuth.check_activity" title="Link to this definition"></a></dt>
+<dd><p>Check that a macaroon allows an operation, before it is requested.</p>
+<p>Only macaroons are checked: other methods do nothing.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>purpose</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – What the activity is needed for, e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;delete</span> <span class="pre">'/data/file1'&quot;</span></code>, for the error message.</p></li>
+<li><p><strong>*activities</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The activities that allow the operation, e.g.
+<code class="docutils literal notranslate"><span class="pre">&quot;DELETE&quot;</span></code>. One of them is enough.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaTokenPermissionError" title="ada.exceptions.AdaTokenPermissionError"><strong>AdaTokenPermissionError</strong></a> – If the macaroon allows none of the
+    activities.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -2222,6 +2276,10 @@ the <code class="docutils literal notranslate"><span class="pre">ada</span></cod
 </ul>
 </dd>
 </dl>
+<p>A macaroon may allow only certain activities. If it doesn’t allow what
+a method needs, the method raises
+<a class="reference internal" href="#ada.exceptions.AdaTokenPermissionError" title="ada.exceptions.AdaTokenPermissionError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaTokenPermissionError</span></code></a> before it sends the
+request.</p>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">ada</span><span class="w"> </span><span class="kn">import</span> <span class="n">AdaClient</span>
 
@@ -3540,8 +3598,8 @@ expired yet but is about to.</p>
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.exceptions.</span></span><span class="sig-name descname"><span class="pre">AdaTokenPermissionError</span></span><a class="headerlink" href="#ada.exceptions.AdaTokenPermissionError" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaAuthError</span></code></a></p>
 <p>The token does not allow the operation, e.g. a macaroon without
-the <code class="docutils literal notranslate"><span class="pre">STAGE</span></code> activity, or an OIDC token without the
-<code class="docutils literal notranslate"><span class="pre">storage.stage</span></code> scope, when staging.</p>
+the <code class="docutils literal notranslate"><span class="pre">DELETE</span></code> activity when deleting, or an OIDC token without the
+<code class="docutils literal notranslate"><span class="pre">storage.stage</span></code> scope when staging.</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -4968,6 +5026,10 @@ the <code class="docutils literal notranslate"><span class="pre">ada</span></cod
 </ul>
 </dd>
 </dl>
+<p>A macaroon may allow only certain activities. If it doesn’t allow what
+a method needs, the method raises
+<a class="reference internal" href="#ada.exceptions.AdaTokenPermissionError" title="ada.exceptions.AdaTokenPermissionError"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaTokenPermissionError</span></code></a> before it sends the
+request.</p>
 <p>Example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">ada</span><span class="w"> </span><span class="kn">import</span> <span class="n">AdaClient</span>
 
