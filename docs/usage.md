@@ -269,7 +269,9 @@ gets into the wrong hands:
 - `--permissions`: only the activities that are needed (default:
   `DOWNLOAD,LIST`). Possible: `DOWNLOAD`, `UPLOAD`, `DELETE`, `MANAGE`
   (rename/move), `LIST`, `READ_METADATA`, `UPDATE_METADATA`, `STAGE`, or
-  `ALL`.
+  `ALL`. With `ALL`, the macaroon gets no `activity` caveat: a macaroon
+  without one allows all activities. ADA shows this as
+  `activity: all (no activity caveat)`.
 - `--duration`: as short as possible (default: `12h`). Use a number with
   a unit `s`, `m` (minutes), `h`, `d` or `w` (e.g. `30m`, `7d`,
   `1d12h`), or an ISO 8601 duration (e.g. `PT12H`). Months and years are

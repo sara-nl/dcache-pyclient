@@ -22,7 +22,9 @@ class TestClassAuth:
         # The order of activities depends on how the macaroon was created
         expected = {"DOWNLOAD", "UPLOAD", "DELETE", "MANAGE", "LIST",
                     "READ_METADATA", "UPDATE_METADATA", "STAGE"}
-        assert expected == set(userinfo['activity'].split(","))
+        # Without an activity caveat, a macaroon allows all activities
+        if 'activity' in userinfo:
+            assert expected == set(userinfo['activity'].split(","))
 
 class TestClassSystem:
     """Test system information commands"""

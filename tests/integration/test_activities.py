@@ -74,7 +74,7 @@ def workdir(target_env, owner, tmp_path):
         owner.delete(path, recursive=True, force=True)
 
 
-@pytest.mark.parametrize("activity", ACTIVITIES)
+@pytest.mark.parametrize("activity", [*ACTIVITIES, "ALL"])
 def test_ada_refuses_what_dcache_refuses(target_env, owner, workdir, tmp_path, activity):
     macaroon = owner.get_macaroon(workdir, permissions=activity, duration="10min", ip="auto")
     ada_refuses, dcache_refuses = set(), set()
@@ -97,5 +97,8 @@ def test_ada_refuses_what_dcache_refuses(target_env, owner, workdir, tmp_path, a
                     raise
                 dcache_refuses.add(name)
     print(f"{activity} is enough for: {', '.join(n for n in OPERATIONS if n not in dcache_refuses)}")
+    if activity == "ALL":  # a macaroon without an activity caveat (#159)
+        assert "activity" not in macaroon.properties
+        assert dcache_refuses == set()
     assert ada_refuses - dcache_refuses == set(), "ADA refuses what dCache allows"
     assert dcache_refuses - ada_refuses == set(), "ADA doesn't notice what dCache refuses"

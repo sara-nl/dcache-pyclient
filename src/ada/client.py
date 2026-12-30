@@ -930,7 +930,8 @@ class AdaClient:
             or the caveats of a macaroon (e.g. ``before``, ``path``,
             ``activity``, ``ip``). If a macaroon has more than one
             caveat of the same kind, only the first is included; use
-            :meth:`token_properties` to get them all.
+            :meth:`token_properties` to get them all. A macaroon without
+            ``activity`` allows all activities.
 
         Raises:
             AdaAuthError: If the client does not use token
@@ -955,7 +956,8 @@ class AdaClient:
 
         Returns:
             The (name, value) pairs of the claims (OIDC token) or
-            caveats (macaroon).
+            caveats (macaroon). A macaroon without ``activity`` allows
+            all activities.
 
         Raises:
             AdaAuthError: If the client does not use token
@@ -1001,7 +1003,9 @@ class AdaClient:
             permissions: Activities to allow, comma-separated or as a
                 list: ``DOWNLOAD``, ``UPLOAD``, ``DELETE``, ``MANAGE``,
                 ``LIST``, ``READ_METADATA``, ``UPDATE_METADATA``,
-                ``STAGE``, or ``ALL``.
+                ``STAGE``, or ``ALL``. With ``ALL``, the macaroon gets no
+                ``activity`` caveat, which means that it allows all
+                activities.
             duration: Validity, e.g. ``"30m"``, ``"12h"``, ``"7d"``,
                 ``"1d12h"`` or ISO 8601 ``"PT12H"``. ``m`` means minutes;
                 months and years are not supported. dCache may refuse a
