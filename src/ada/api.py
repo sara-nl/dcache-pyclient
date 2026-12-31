@@ -40,7 +40,7 @@ _GENERIC_401_REASONS = {"", "login failed", "unauthorized"}
 
 
 def authentication_error(
-    response: httpx.Response, auth: AuthProvider
+    response: httpx.Response, auth: AuthProvider, url: Optional[str] = None
 ) -> AdaAuthenticationError:
     """Build the error for a 401 response, with dCache's reason if it gave one.
 
@@ -57,6 +57,8 @@ def authentication_error(
     Args:
         response: The 401 response.
         auth: The authentication method that was used.
+        url: The URL that the credentials were sent to. Defaults to the
+            API.
 
     Returns:
         The error, to be raised by the caller.
@@ -67,7 +69,7 @@ def authentication_error(
     if reason.lower() in _GENERIC_401_REASONS:
         message = (
             f"dCache rejected the credentials ({auth.describe()}). "
-            f"{auth.rejection_hint()}"
+            f"{auth.rejection_hint(url)}"
         )
     else:
         message = f"dCache rejected the credentials ({auth.describe()}): {reason}"
@@ -451,7 +453,7 @@ class DcacheAPI:
         if self.debug:
             logger.debug("GET (absolute) %s", url)
         response = self._client.get(
-            url, headers=self._headers(accept=accept), auth=self._httpx_auth(),
+            url, headers=self._headers(accept=accept), auth=self.auth.get_httpx_auth(url),
         )
         return self._handle_response(response)
 

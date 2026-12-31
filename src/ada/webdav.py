@@ -10,8 +10,8 @@ This module:
 - performs the actual streaming PUT/GET (``WebdavClient``),
 
 reusing the same :class:`~ada.auth.AuthProvider` as the REST API client,
-since the same credentials (bearer token, netrc, X.509 proxy) are valid
-for both.
+since the same credentials (bearer token, X.509 proxy) are valid for
+both. A netrc file may have a separate entry for the door's host.
 """
 from __future__ import annotations
 
@@ -574,7 +574,7 @@ class WebdavClient:
 
     def _credentials(self) -> tuple[dict[str, str], Any]:
         """The auth headers and httpx auth to send to the door."""
-        return dict(self.auth.headers()), self.auth.get_httpx_auth()
+        return dict(self.auth.headers()), self.auth.get_httpx_auth(self.door)
 
     def _request_auth(
         self,
@@ -620,7 +620,7 @@ class WebdavClient:
         ``transfer`` starts the message, e.g. ``"The upload of 'file1'"``.
         """
         if response.status_code == 401:
-            raise authentication_error(response, self.auth)
+            raise authentication_error(response, self.auth, self.door)
         no_mover = _NO_MOVER.search(response.text) if response.status_code >= 500 else None
         if no_mover:
             pool, waited = no_mover.groups()
