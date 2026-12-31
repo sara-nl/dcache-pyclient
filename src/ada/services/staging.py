@@ -20,9 +20,19 @@ from ada.utils import parse_lifetime, resolve_paths
 from ada.services.namespace import NamespaceService
 
 if TYPE_CHECKING:
+    import httpx
+
     from ada.core.api import DcacheAPI
 
 logger = logging.getLogger("ada.services.staging")
+
+#: For each value of ``expandDirectories``: how many paths dCache accepts
+#: in one bulk request by default, and the dCache setting for it.
+_DEFAULT_LIMITS = {
+    "NONE": (500, "bulk.limits.max.targets-per-flat-request"),
+    "TARGETS": (10, "bulk.limits.max.targets-per-shallow-request"),
+    "ALL": (1, "bulk.limits.max.targets-per-recursive-request"),
+}
 
 
 class StagingService:
@@ -75,8 +85,9 @@ class StagingService:
                 ``from_file`` contains no paths.
             FileNotFoundError: If ``from_file`` does not exist.
             AdaForbiddenError: If the macaroon gives no access to a path,
-                or the server refuses the request (HTTP 403 or 422), e.g.
-                because staging directories (recursively) is not allowed.
+                or dCache refuses the request (HTTP 403, 413 or 422), e.g.
+                because staging directories (recursively) is not allowed,
+                or because there are too many paths.
             AdaAPIError: If the request fails otherwise.
         """
         lifetime_value, lifetime_unit = parse_lifetime(lifetime)
@@ -106,15 +117,8 @@ class StagingService:
 
         response = self._api.post_raw("bulk-requests", json=body)
 
-        if response.status_code in (403, 422):
-            self._handle_bulk_error(response, expand)
-
         if response.status_code >= 400:
-            raise AdaAPIError(
-                f"Stage request failed: {response.text[:200]}",
-                status_code=response.status_code,
-                response_body=response.text,
-            )
+            raise _bulk_error(response, "stage", expand, len(target_paths))
 
         # Extract request ID from Location header or response body
         request_url = response.headers.get("request-url", "")
@@ -166,8 +170,9 @@ class StagingService:
                 paths.
             FileNotFoundError: If ``from_file`` does not exist.
             AdaForbiddenError: If the macaroon gives no access to a path,
-                or the server refuses the request (HTTP 403 or 422), e.g.
-                because unstaging directories (recursively) is not allowed.
+                or dCache refuses the request (HTTP 403, 413 or 422), e.g.
+                because unstaging directories (recursively) is not allowed,
+                or because there are too many paths.
             AdaAPIError: If the request fails otherwise.
         """
         target_paths = resolve_paths(paths, from_file)
@@ -191,15 +196,8 @@ class StagingService:
 
         response = self._api.post_raw("bulk-requests", json=body)
 
-        if response.status_code in (403, 422):
-            self._handle_bulk_error(response, expand)
-
         if response.status_code >= 400:
-            raise AdaAPIError(
-                f"Unstage request failed: {response.text[:200]}",
-                status_code=response.status_code,
-                response_body=response.text,
-            )
+            raise _bulk_error(response, "unstage", expand, len(target_paths))
 
         request_url = response.headers.get("request-url", "")
         rid = request_url.rsplit("/", 1)[-1] if request_url else ""
@@ -257,26 +255,71 @@ class StagingService:
         multipliers = {"S": 1000, "M": 60_000, "H": 3_600_000, "D": 86_400_000}
         return value * multipliers.get(unit, 86_400_000)
 
-    @staticmethod
-    def _handle_bulk_error(response, expand: str) -> None:
-        """Raise descriptive errors for 403/422 on bulk requests."""
-        if expand == "ALL":
-            raise AdaForbiddenError(
-                "Staging failed. Recursive staging may be prohibited by the server. "
-                "Try without --recursive. "
-                "Ask the system administrators to set "
-                "'bulk.allowed-directory-expansion=ALL' if recursive staging is needed.",
-                response_body=response.text,
-            )
-        if expand == "TARGETS":
-            raise AdaForbiddenError(
-                "Staging failed. Staging a directory may be prohibited by the server. "
-                "Try staging individual files instead. "
-                "Ask the system administrators to set "
-                "'bulk.allowed-directory-expansion=TARGETS' if directory staging is needed.",
-                response_body=response.text,
-            )
-        raise AdaForbiddenError(
-            f"Staging failed: {response.text[:200]}",
+
+def _bulk_error(
+    response: httpx.Response, action: str, expand: str, count: int
+) -> AdaAPIError:
+    """Build the error for a bulk request that dCache refused.
+
+    dCache doesn't say why. It answers 413 (403 in dCache 9.2) if it
+    doesn't allow the directory expansion, and also if there are too many
+    paths. So name the most likely cause, given dCache's default settings.
+
+    Args:
+        response: The response, with an HTTP error status.
+        action: ``"stage"`` or ``"unstage"``.
+        expand: The ``expandDirectories`` of the request.
+        count: The number of paths in the request.
+
+    Returns:
+        The error, to be raised by the caller.
+    """
+    status = response.status_code
+    if status == 429:
+        return AdaAPIError(
+            f"dCache refused to {action}: you have too many unfinished requests. "
+            "Wait until some have finished, and try again. dCache administrators "
+            "can change the limit with 'bulk.limits.max-requests-per-user'.",
+            status_code=status,
             response_body=response.text,
         )
+    if status not in (403, 413, 422):
+        return AdaAPIError(
+            f"{action.capitalize()} request failed: {response.text[:200]}",
+            status_code=status,
+            response_body=response.text,
+        )
+
+    limit, limit_setting = _DEFAULT_LIMITS[expand]
+    if count > limit or (expand == "NONE" and status == 413):
+        kind = {
+            "NONE": "",
+            "TARGETS": " if there is a directory among them",
+            "ALL": " with --recursive",
+        }[expand]
+        paths = "1 path" if limit == 1 else f"{limit} paths"
+        message = (
+            f"dCache refused to {action} {count} paths in one request. By default, it "
+            f"accepts at most {paths}{kind}. Try fewer paths at a time. dCache "
+            f"administrators can change the limit with '{limit_setting}'."
+        )
+        if expand == "ALL":
+            message += (
+                " If one directory is refused too, dCache doesn't allow --recursive: "
+                "that needs 'bulk.allowed-directory-expansion=ALL'."
+            )
+    elif expand == "ALL":
+        message = (
+            f"dCache refused to {action} recursively. It probably doesn't allow this. "
+            "Try without --recursive, for each subdirectory. If you need --recursive, "
+            "ask your dCache administrators to set 'bulk.allowed-directory-expansion=ALL'."
+        )
+    elif expand == "TARGETS":
+        message = (
+            f"dCache refused to {action} a directory. It probably doesn't allow this. "
+            f"Try to {action} the files themselves. If you need directories, ask your "
+            "dCache administrators to set 'bulk.allowed-directory-expansion=TARGETS'."
+        )
+    else:
+        message = f"dCache refused to {action}: {response.text[:200]}"
+    return AdaForbiddenError(message, response_body=response.text, status_code=status)
