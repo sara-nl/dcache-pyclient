@@ -262,6 +262,8 @@ authenticate with (<code class="docutils literal notranslate"><span class="pre">
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="n">delete</span> <span class="o">--</span><span class="n">recursive</span> <span class="o">&lt;/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">dCache</span><span class="o">/</span><span class="n">homedir</span><span class="o">/</span><span class="n">testdir</span><span class="o">/&gt;</span>
 </pre></div>
 </div>
+<p>ADA refuses to delete or move a symlink, or to delete a directory that contains one: dCache would delete or move the
+file or directory that the symlink points to. You can delete or move a symlink through an NFS mount of dCache.</p>
 <p>These are the most-used commands of <code class="docutils literal notranslate"><span class="pre">ada-cli</span></code>, below are more advanced examples.</p>
 </section>
 <section id="advanced-examples">

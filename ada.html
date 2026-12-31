@@ -2532,16 +2532,23 @@ already existed.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.client.AdaClient.mv">
-<span class="sig-name descname"><span class="pre">mv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">destination</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.client.AdaClient.mv" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">mv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">destination</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_symlink</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.client.AdaClient.mv" title="Link to this definition"></a></dt>
 <dd><p>Move or rename a file or directory.</p>
 <p>Moving a file does not change where its data is stored: a file
 on tape stays on tape, even when it is moved to a directory for
 disk-only data.</p>
+<p>A symlink is refused, because dCache would move its target and
+leave the symlink itself.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Current dCache path.</p></li>
 <li><p><strong>destination</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – New dCache path. Must not exist yet.</p></li>
+<li><p><strong>check_symlink</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Check that <code class="docutils literal notranslate"><span class="pre">source</span></code> is not a symlink. This
+takes a listing of its parent directory, which can be
+slow if that is large. Use False only if you already
+know that it is not a symlink, e.g. from
+<a class="reference internal" href="#ada.client.AdaClient.longlist" title="ada.client.AdaClient.longlist"><code class="xref py py-meth docutils literal notranslate"><span class="pre">longlist()</span></code></a> of the parent directory.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -2549,7 +2556,8 @@ disk-only data.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><a class="reference internal" href="#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the destination already exists.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the destination already exists, or the source
+    is a symlink.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If the source does not exist.</p></li>
 </ul>
 </dd>
@@ -2561,8 +2569,11 @@ disk-only data.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.client.AdaClient.delete">
-<span class="sig-name descname"><span class="pre">delete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recursive</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.client.AdaClient.delete" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">delete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recursive</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_symlink</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.client.AdaClient.delete" title="Link to this definition"></a></dt>
 <dd><p>Delete a file or directory.</p>
+<p>A symlink is refused, because dCache would delete its target and
+leave the symlink itself. A directory that contains symlinks is
+also refused, before anything is deleted.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -2573,12 +2584,17 @@ directory with all its contents.</p></li>
 confirmation. Without it, the user is asked on the
 terminal to confirm before each subdirectory is deleted.
 Use <code class="docutils literal notranslate"><span class="pre">force=True</span></code> in scripts.</p></li>
+<li><p><strong>check_symlink</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Check that <code class="docutils literal notranslate"><span class="pre">path</span></code> itself is not a symlink.
+This takes a listing of its parent directory, which can
+be slow if that is large. Use False only if you already
+know that it is not a symlink, e.g. from
+<a class="reference internal" href="#ada.client.AdaClient.longlist" title="ada.client.AdaClient.longlist"><code class="xref py py-meth docutils literal notranslate"><span class="pre">longlist()</span></code></a> of the parent directory.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the path is a directory and <code class="docutils literal notranslate"><span class="pre">recursive</span></code>
-    is False.</p></li>
+    is False, or if it is or contains a symlink.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If the path does not exist.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#SystemExit" title="(in Python v3.15)"><strong>SystemExit</strong></a> – If the user does not confirm the deletion.</p></li>
 </ul>
@@ -5288,16 +5304,23 @@ already existed.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.AdaClient.mv">
-<span class="sig-name descname"><span class="pre">mv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">destination</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.AdaClient.mv" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">mv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">destination</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_symlink</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.AdaClient.mv" title="Link to this definition"></a></dt>
 <dd><p>Move or rename a file or directory.</p>
 <p>Moving a file does not change where its data is stored: a file
 on tape stays on tape, even when it is moved to a directory for
 disk-only data.</p>
+<p>A symlink is refused, because dCache would move its target and
+leave the symlink itself.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Current dCache path.</p></li>
 <li><p><strong>destination</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – New dCache path. Must not exist yet.</p></li>
+<li><p><strong>check_symlink</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Check that <code class="docutils literal notranslate"><span class="pre">source</span></code> is not a symlink. This
+takes a listing of its parent directory, which can be
+slow if that is large. Use False only if you already
+know that it is not a symlink, e.g. from
+<a class="reference internal" href="#ada.AdaClient.longlist" title="ada.AdaClient.longlist"><code class="xref py py-meth docutils literal notranslate"><span class="pre">longlist()</span></code></a> of the parent directory.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -5305,7 +5328,8 @@ disk-only data.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><a class="reference internal" href="#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the destination already exists.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the destination already exists, or the source
+    is a symlink.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If the source does not exist.</p></li>
 </ul>
 </dd>
@@ -5317,8 +5341,11 @@ disk-only data.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.AdaClient.delete">
-<span class="sig-name descname"><span class="pre">delete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recursive</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.AdaClient.delete" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">delete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recursive</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_symlink</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.AdaClient.delete" title="Link to this definition"></a></dt>
 <dd><p>Delete a file or directory.</p>
+<p>A symlink is refused, because dCache would delete its target and
+leave the symlink itself. A directory that contains symlinks is
+also refused, before anything is deleted.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -5329,12 +5356,17 @@ directory with all its contents.</p></li>
 confirmation. Without it, the user is asked on the
 terminal to confirm before each subdirectory is deleted.
 Use <code class="docutils literal notranslate"><span class="pre">force=True</span></code> in scripts.</p></li>
+<li><p><strong>check_symlink</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Check that <code class="docutils literal notranslate"><span class="pre">path</span></code> itself is not a symlink.
+This takes a listing of its parent directory, which can
+be slow if that is large. Use False only if you already
+know that it is not a symlink, e.g. from
+<a class="reference internal" href="#ada.AdaClient.longlist" title="ada.AdaClient.longlist"><code class="xref py py-meth docutils literal notranslate"><span class="pre">longlist()</span></code></a> of the parent directory.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaPathError" title="ada.exceptions.AdaPathError"><strong>AdaPathError</strong></a> – If the path is a directory and <code class="docutils literal notranslate"><span class="pre">recursive</span></code>
-    is False.</p></li>
+    is False, or if it is or contains a symlink.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaNotFoundError" title="ada.exceptions.AdaNotFoundError"><strong>AdaNotFoundError</strong></a> – If the path does not exist.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#SystemExit" title="(in Python v3.15)"><strong>SystemExit</strong></a> – If the user does not confirm the deletion.</p></li>
 </ul>
