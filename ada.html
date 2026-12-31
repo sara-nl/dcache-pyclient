@@ -642,7 +642,7 @@ requests, and streaming Server-Sent Events. Library users normally use
 <a class="reference internal" href="#ada.client.AdaClient" title="ada.client.AdaClient"><code class="xref py py-class docutils literal notranslate"><span class="pre">AdaClient</span></code></a> instead.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="ada.api.authentication_error">
-<span class="sig-prename descclassname"><span class="pre">ada.api.</span></span><span class="sig-name descname"><span class="pre">authentication_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.api.authentication_error" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">ada.api.</span></span><span class="sig-name descname"><span class="pre">authentication_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">response</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.api.authentication_error" title="Link to this definition"></a></dt>
 <dd><p>Build the error for a 401 response, with dCache’s reason if it gave one.</p>
 <p>dCache usually puts the reason in the HTTP status line (the body is
 empty), so it is only available over HTTP/1.1. Sometimes the status
@@ -657,6 +657,8 @@ instead.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>response</strong> (<em>Response</em>) – The 401 response.</p></li>
 <li><p><strong>auth</strong> (<a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider"><em>AuthProvider</em></a>) – The authentication method that was used.</p></li>
+<li><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL that the credentials were sent to. Defaults to the
+API.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -1088,15 +1090,18 @@ otherwise invisible choice visible.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.AuthProvider.rejection_hint">
-<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.AuthProvider.rejection_hint" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.AuthProvider.rejection_hint" title="Link to this definition"></a></dt>
 <dd><p>Suggest what to check when dCache rejects the credentials.</p>
 <p>Used when dCache doesn’t say why it rejected them.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A hint for the user.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL of the rejected request. Defaults to the API.</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A hint for the user.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1255,14 +1260,17 @@ macaroon; otherwise an empty string.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.AuthProvider.get_httpx_auth">
-<span class="sig-name descname"><span class="pre">get_httpx_auth</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.AuthProvider.get_httpx_auth" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">get_httpx_auth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.AuthProvider.get_httpx_auth" title="Link to this definition"></a></dt>
 <dd><p>Get httpx credentials, for methods that need them.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>E.g. <code class="docutils literal notranslate"><span class="pre">httpx.BasicAuth</span></code> for netrc authentication, or None.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL of the request. Defaults to the API.</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a></p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>E.g. <code class="docutils literal notranslate"><span class="pre">httpx.BasicAuth</span></code> for netrc authentication, or None.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1345,15 +1353,18 @@ otherwise invisible choice visible.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.TokenAuth.rejection_hint">
-<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.TokenAuth.rejection_hint" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.TokenAuth.rejection_hint" title="Link to this definition"></a></dt>
 <dd><p>Suggest what to check when dCache rejects the credentials.</p>
 <p>Used when dCache doesn’t say why it rejected them.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A hint for the user.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL of the rejected request. Defaults to the API.</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A hint for the user.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1584,14 +1595,16 @@ token. Empty for methods that authenticate otherwise.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.auth.</span></span><span class="sig-name descname"><span class="pre">NetrcAuth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">netrcfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hostname</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.NetrcAuth" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider"><code class="xref py py-class docutils literal notranslate"><span class="pre">AuthProvider</span></code></a></p>
 <p>Username and password (HTTP Basic) authentication, from a netrc file.</p>
-<p>The login and password of the <code class="docutils literal notranslate"><span class="pre">machine</span></code> entry for the API host are
-used, or the <code class="docutils literal notranslate"><span class="pre">default</span></code> entry if there is none.</p>
+<p>The REST API and the WebDAV doors of a dCache instance often run on
+different hosts, so the entry is chosen for each request: the
+<code class="docutils literal notranslate"><span class="pre">machine</span></code> entry for the host that the request goes to; if there is
+none, the one for the API host; and otherwise the <code class="docutils literal notranslate"><span class="pre">default</span></code> entry.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>netrcfile</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Path of the netrc file. <code class="docutils literal notranslate"><span class="pre">~</span></code> is expanded. Defaults
 to <code class="docutils literal notranslate"><span class="pre">~/.netrc</span></code>.</p></li>
-<li><p><strong>hostname</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Host name of the API, to find its entry.</p></li>
+<li><p><strong>hostname</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Host name of the API.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -1650,26 +1663,39 @@ otherwise invisible choice visible.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.NetrcAuth.rejection_hint">
-<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.NetrcAuth.rejection_hint" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.NetrcAuth.rejection_hint" title="Link to this definition"></a></dt>
 <dd><p>Suggest what to check when dCache rejects the credentials.</p>
 <p>Used when dCache doesn’t say why it rejected them.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A hint for the user.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL of the rejected request. Defaults to the API.</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A hint for the user.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
 </dd>
 </dl>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.NetrcAuth.get_httpx_auth">
-<span class="sig-name descname"><span class="pre">get_httpx_auth</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.NetrcAuth.get_httpx_auth" title="Link to this definition"></a></dt>
-<dd><p>Parse netrc and return httpx BasicAuth for the API host.</p>
+<span class="sig-name descname"><span class="pre">get_httpx_auth</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.NetrcAuth.get_httpx_auth" title="Link to this definition"></a></dt>
+<dd><p>Get the username and password for a request, from the netrc file.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a></p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL of the request. Defaults to the API.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The <code class="docutils literal notranslate"><span class="pre">httpx.BasicAuth</span></code>.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the file can’t be read, or has no username
+    and password for the request.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1730,15 +1756,18 @@ token. Empty for methods that authenticate otherwise.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.ProxyAuth.rejection_hint">
-<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.ProxyAuth.rejection_hint" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">rejection_hint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.ProxyAuth.rejection_hint" title="Link to this definition"></a></dt>
 <dd><p>Suggest what to check when dCache rejects the credentials.</p>
 <p>Used when dCache doesn’t say why it rejected them.</p>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A hint for the user.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>url</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>) – The URL of the rejected request. Defaults to the API.</p>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A hint for the user.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -2357,7 +2386,8 @@ writable by others.</p></li>
 <li><p><strong>tokenclient</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Name of an oidc-agent account to get OIDC tokens
 from. Needs oidc-agent to be installed and running, and
 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">'dcache-pyclient[oidc-agent]'</span></code>.</p></li>
-<li><p><strong>netrc</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Netrc file with a username and password for the API host.
+<li><p><strong>netrc</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Netrc file with a username and password for the API host,
+and optionally others for the hosts of WebDAV doors.
 An empty string means <code class="docutils literal notranslate"><span class="pre">~/.netrc</span></code>. Must not be readable or
 writable by others.</p></li>
 <li><p><strong>proxy</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – X.509 proxy certificate file. An empty string means
@@ -4730,8 +4760,8 @@ a different host and/or port than the REST API.</p>
 - finds a suitable WebDAV door (<code class="docutils literal notranslate"><span class="pre">discover_webdav_door</span></code>), and
 - performs the actual streaming PUT/GET (<code class="docutils literal notranslate"><span class="pre">WebdavClient</span></code>),</p>
 <p>reusing the same <a class="reference internal" href="#ada.auth.AuthProvider" title="ada.auth.AuthProvider"><code class="xref py py-class docutils literal notranslate"><span class="pre">AuthProvider</span></code></a> as the REST API client,
-since the same credentials (bearer token, netrc, X.509 proxy) are valid
-for both.</p>
+since the same credentials (bearer token, X.509 proxy) are valid for
+both. A netrc file may have a separate entry for the door’s host.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="ada.webdav.CONNECT_TIMEOUT">
 <span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">CONNECT_TIMEOUT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">30.0</span></span><a class="headerlink" href="#ada.webdav.CONNECT_TIMEOUT" title="Link to this definition"></a></dt>
@@ -5129,7 +5159,8 @@ writable by others.</p></li>
 <li><p><strong>tokenclient</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Name of an oidc-agent account to get OIDC tokens
 from. Needs oidc-agent to be installed and running, and
 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">'dcache-pyclient[oidc-agent]'</span></code>.</p></li>
-<li><p><strong>netrc</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Netrc file with a username and password for the API host.
+<li><p><strong>netrc</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Netrc file with a username and password for the API host,
+and optionally others for the hosts of WebDAV doors.
 An empty string means <code class="docutils literal notranslate"><span class="pre">~/.netrc</span></code>. Must not be readable or
 writable by others.</p></li>
 <li><p><strong>proxy</strong> (<em>Optional</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – X.509 proxy certificate file. An empty string means

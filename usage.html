@@ -481,6 +481,21 @@ world-readable or world-writable:</p>
 <span class="n">ada</span><span class="o">-</span><span class="n">cli</span> <span class="o">--</span><span class="n">netrcfile</span> <span class="o">/</span><span class="n">path</span><span class="o">/</span><span class="n">to</span><span class="o">/</span><span class="n">netrc</span> <span class="o">--</span><span class="n">api</span> <span class="o">&lt;</span><span class="n">URL</span><span class="o">&gt;</span> <span class="n">whoami</span>
 </pre></div>
 </div>
+<p>The API and the WebDAV door, which ADA uses for uploads, downloads and macaroons, often run on different hosts. For each
+request, ADA uses the first of these entries that the netrc file has:</p>
+<ol class="arabic simple">
+<li><p>the entry for the host that the request goes to;</p></li>
+<li><p>the entry for the API host;</p></li>
+<li><p>the <code class="docutils literal notranslate"><span class="pre">default</span></code> entry.</p></li>
+</ol>
+<p>So if you have the same username and password everywhere, an entry for the API host is enough:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">machine</span> <span class="n">dcache</span><span class="o">-</span><span class="n">api</span><span class="o">.</span><span class="n">example</span><span class="o">.</span><span class="n">org</span> <span class="n">login</span> <span class="o">&lt;</span><span class="n">username</span><span class="o">&gt;</span> <span class="n">password</span> <span class="o">&lt;</span><span class="n">password</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>Add an entry for the host of the WebDAV door if it needs other credentials. With <code class="docutils literal notranslate"><span class="pre">--debug</span></code>, ADA shows which entry it uses.</p>
+<p><strong>Warning:</strong> don’t put a real password in a <code class="docutils literal notranslate"><span class="pre">default</span></code> entry. It is used for every host without an entry of its own, so
+after a typing error in the API address, for example, your password goes to the wrong server. Use an entry with a host
+name instead.</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">--proxy</span></code> to explicitly request X.509 proxy authentication, reading the
 proxy certificate from <code class="docutils literal notranslate"><span class="pre">$X509_USER_PROXY</span></code> (or <code class="docutils literal notranslate"><span class="pre">/tmp/x509up_u&lt;uid&gt;</span></code> if unset),
 or <code class="docutils literal notranslate"><span class="pre">--proxyfile</span></code> to use a different file. By default the proxy is verified
