@@ -432,6 +432,10 @@ machine dcache-api.example.org login <username> password <password>
 ```
 Add an entry for the host of the WebDAV door if it needs other credentials. With `--debug`, ADA shows which entry it uses.
 
+**Warning:** don't put a real password in a `default` entry. It is used for every host without an entry of its own, so
+after a typing error in the API address, for example, your password goes to the wrong server. Use an entry with a host
+name instead.
+
 Use `--proxy` to explicitly request X.509 proxy authentication, reading the
 proxy certificate from `$X509_USER_PROXY` (or `/tmp/x509up_u<uid>` if unset),
 or `--proxyfile` to use a different file. By default the proxy is verified
