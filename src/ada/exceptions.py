@@ -157,11 +157,17 @@ class AdaNotFoundError(AdaAPIError):
 
 
 class AdaForbiddenError(AdaAPIError):
-    """dCache refused the operation (HTTP 403), e.g. because your
-    credentials don't give access to the path."""
+    """dCache refused the operation, e.g. because your credentials don't
+    give access to the path.
 
-    def __init__(self, message: str, response_body: str = "") -> None:
-        super().__init__(message, status_code=403, response_body=response_body)
+    Usually HTTP 403. When dCache refuses a bulk request (stage or
+    unstage), ``status_code`` may also be 413 or 422.
+    """
+
+    def __init__(
+        self, message: str, response_body: str = "", status_code: int = 403
+    ) -> None:
+        super().__init__(message, status_code=status_code, response_body=response_body)
 
 
 class AdaPathError(AdaError):
