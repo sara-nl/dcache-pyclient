@@ -478,6 +478,8 @@ class NetrcAuth(AuthProvider):
     different hosts, so the entry is chosen for each request: the
     ``machine`` entry for the host that the request goes to; if there is
     none, the one for the API host; and otherwise the ``default`` entry.
+    Before using a door that the user gave, call
+    :func:`ada.webdav.check_door`: that may be any host.
 
     Args:
         netrcfile: Path of the netrc file. ``~`` is expanded. Defaults
@@ -541,6 +543,22 @@ class NetrcAuth(AuthProvider):
                 host, f"for {name}" if name else "'default'",
             )
         return httpx.BasicAuth(username=entry["login"], password=entry["password"])
+
+    def has_entry_for(self, url: str) -> bool:
+        """Whether the user meant their password to go to the host of a URL.
+
+        That is so for the API host, and for a host with an entry of its
+        own. The ``default`` entry doesn't count.
+
+        Args:
+            url: The URL.
+
+        Raises:
+            AdaAuthError: If there are no credentials for the API.
+        """
+        self._find_entry(self._request_host(None))
+        host = self._request_host(url)
+        return host == self._request_host(None) or self._find_entry(host)[0] == host
 
     def _request_host(self, url: Optional[str]) -> str:
         """The host of a URL, or the API host without a URL."""

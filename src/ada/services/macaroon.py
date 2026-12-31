@@ -58,7 +58,7 @@ from ada.exceptions import (
 )
 from ada.models import MacaroonResult, MacaroonRevocation
 from ada.utils import encode_path, normalize_path
-from ada.webdav import discover_webdav_door
+from ada.webdav import check_door, discover_webdav_door
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -404,6 +404,8 @@ class MacaroonService:
         ips = parse_ip(ip) if ip else []
         max_bytes = parse_size(max_upload) if max_upload is not None else None
 
+        if door:
+            check_door(self._api, door)
         path_exists = self._check_path(path, activities)
 
         if not door:
@@ -521,6 +523,7 @@ class MacaroonService:
             )
         if door:
             door, _ = _split_door_and_path(door)
+            check_door(self._api, door)
         else:
             door = discover_webdav_door(self._api, auth)
         door = door.rstrip("/")

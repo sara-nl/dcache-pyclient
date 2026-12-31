@@ -22,7 +22,7 @@ from ada.exceptions import AdaNotFoundError, AdaPathError, AdaTransferError
 from ada.models import FileType, TransferResult
 from ada.services.checksum import ChecksumService
 from ada.services.namespace import NamespaceService
-from ada.webdav import WebdavClient, discover_webdav_door
+from ada.webdav import WebdavClient, check_door, discover_webdav_door
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -105,6 +105,8 @@ class TransferService:
                 verify_checksum) or a symlink, or its parent doesn't exist.
             AdaTransferError: On a checksum mismatch, if no WebDAV door
                 is found, or if a redirect is refused.
+            AdaAuthError: If the given door is unknown to dCache, and has
+                no netrc entry (with netrc authentication).
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaAPIError: If the WebDAV door returns another HTTP error.
         """
@@ -113,6 +115,8 @@ class TransferService:
             raise AdaPathError(f"Local file '{local_path}' does not exist or is not a file.")
 
         door, path = self._split_door_and_path(remote_path)
+        if door:
+            check_door(self._api, door)
         ns = self._get_namespace()
 
         file_type = self._file_type_or_none(path)
@@ -193,10 +197,14 @@ class TransferService:
                 (with a suggestion to stage it first), on a checksum
                 mismatch, if no WebDAV door is found, or if a redirect
                 is refused.
+            AdaAuthError: If the given door is unknown to dCache, and has
+                no netrc entry (with netrc authentication).
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaAPIError: If the WebDAV door returns another HTTP error.
         """
         door, path = self._split_door_and_path(remote_path)
+        if door:
+            check_door(self._api, door)
         ns = self._get_namespace()
 
         target = Path(local_path)
