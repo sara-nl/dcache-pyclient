@@ -537,7 +537,7 @@ class NetrcAuth(AuthProvider):
         if host not in self._logged_hosts:
             self._logged_hosts.add(host)
             logger.debug(
-                "Credentials for %s: the netrc entry %s",
+                "Credentials for %s: using the netrc entry %s",
                 host, f"for {name}" if name else "'default'",
             )
         return httpx.BasicAuth(username=entry["login"], password=entry["password"])

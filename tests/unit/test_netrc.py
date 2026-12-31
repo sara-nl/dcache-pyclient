@@ -109,8 +109,8 @@ def test_debug_output(make_auth, caplog):
         for url in (None, API, DOOR, DOOR):
             auth.get_httpx_auth(url)
     assert caplog.messages == [  # once for each host
-        f"Credentials for {API_HOST}: the netrc entry for {API_HOST}",
-        f"Credentials for {DOOR_HOST}: the netrc entry for {API_HOST}",
+        f"Credentials for {API_HOST}: using the netrc entry for {API_HOST}",
+        f"Credentials for {DOOR_HOST}: using the netrc entry for {API_HOST}",
     ]
 
 
