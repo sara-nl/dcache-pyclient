@@ -1326,8 +1326,9 @@ unit: S, M, H or D, e.g. <code class="docutils literal notranslate"><span class=
     <code class="docutils literal notranslate"><span class="pre">from_file</span></code> contains no paths.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileNotFoundError" title="(in Python v3.15)"><strong>FileNotFoundError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">from_file</span></code> does not exist.</p></li>
 <li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaForbiddenError" title="ada.exceptions.AdaForbiddenError"><strong>AdaForbiddenError</strong></a> – If the macaroon gives no access to a path,
-    or the server refuses the request (HTTP 403 or 422), e.g.
-    because staging directories (recursively) is not allowed.</p></li>
+    or dCache refuses the request (HTTP 403, 413 or 422), e.g.
+    because staging directories (recursively) is not allowed,
+    or because there are too many paths.</p></li>
 <li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the request fails otherwise.</p></li>
 </ul>
 </dd>
@@ -1366,8 +1367,9 @@ released.</p></li>
     paths.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileNotFoundError" title="(in Python v3.15)"><strong>FileNotFoundError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">from_file</span></code> does not exist.</p></li>
 <li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaForbiddenError" title="ada.exceptions.AdaForbiddenError"><strong>AdaForbiddenError</strong></a> – If the macaroon gives no access to a path,
-    or the server refuses the request (HTTP 403 or 422), e.g.
-    because unstaging directories (recursively) is not allowed.</p></li>
+    or dCache refuses the request (HTTP 403, 413 or 422), e.g.
+    because unstaging directories (recursively) is not allowed,
+    or because there are too many paths.</p></li>
 <li><p><a class="reference internal" href="ada.html#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the request fails otherwise.</p></li>
 </ul>
 </dd>
