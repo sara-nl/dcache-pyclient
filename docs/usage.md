@@ -185,6 +185,8 @@ Then delete the directory:
 ```
 ada-cli delete --recursive </path/to/dCache/homedir/testdir/>
 ```
+ADA refuses to delete or move a symlink, or to delete a directory that contains one: dCache would delete or move the
+file or directory that the symlink points to. You can delete or move a symlink through an NFS mount of dCache.
 
 These are the most-used commands of `ada-cli`, below are more advanced examples.
 
