@@ -199,6 +199,7 @@ class AdaClient:
             auth=self.auth,
             verify=verify,
             debug=self.config.debug,
+            trusted_doors=self.config.trusted_doors,
         )
 
         # Initialize services (with shared namespace reference)
@@ -655,9 +656,8 @@ class AdaClient:
                 a symlink, or the dCache parent directory doesn't exist.
             AdaTransferError: If the checksums don't match, or no WebDAV
                 door is found, or a redirect is refused.
-            AdaAuthError: If, with netrc
-                authentication, dCache doesn't name the given door and
-                the netrc file has no entry for it.
+            AdaAuthError: If dCache doesn't name the given door, and it is
+                not in ``trusted_doors`` (or the netrc file).
             AdaAPIError: If the WebDAV door returns an HTTP error.
 
         Example::
@@ -714,9 +714,8 @@ class AdaClient:
             AdaTransferError: If the file is only on tape (not online),
                 the checksums don't match, no WebDAV door is found, or a
                 redirect is refused.
-            AdaAuthError: If, with netrc
-                authentication, dCache doesn't name the given door and
-                the netrc file has no entry for it.
+            AdaAuthError: If dCache doesn't name the given door, and it is
+                not in ``trusted_doors`` (or the netrc file).
             AdaAPIError: If the WebDAV door returns an HTTP error.
 
         Example::
@@ -1061,9 +1060,8 @@ class AdaClient:
 
         Raises:
             AdaAuthError: If the client authenticates with a macaroon; or
-                if, with netrc
-                authentication, dCache doesn't name the given door and
-                the netrc file has no entry for it.
+                if dCache doesn't name the given door, and it is not in
+                ``trusted_doors`` (or the netrc file).
             AdaValidationError: If an argument is invalid, e.g. an
                 unknown permission or an invalid duration.
             AdaTransferError: If no WebDAV door is found.
@@ -1130,9 +1128,8 @@ class AdaClient:
             AdaValidationError: If no macaroon is given and the client
                 doesn't authenticate with one, or it is not a macaroon,
                 or it has no Issue ID (``iid`` caveat).
-            AdaAuthError: If, with netrc
-                authentication, dCache doesn't name the given door and
-                the netrc file has no entry for it.
+            AdaAuthError: If dCache doesn't name the given door, and it is
+                not in ``trusted_doors`` (or the netrc file).
             AdaTransferError: If no WebDAV door is found.
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaForbiddenError: If the macaroon belongs to another user.

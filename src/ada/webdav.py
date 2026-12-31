@@ -28,8 +28,14 @@ from urllib.request import getproxies
 import httpx
 
 from ada.api import authentication_error, build_ssl_kwargs
-from ada.auth import AuthProvider, NetrcAuth, TokenFileAuth
-from ada.exceptions import AdaAPIError, AdaAuthError, AdaError, AdaTransferError
+from ada.auth import AuthProvider, NetrcAuth, TokenAuth, TokenFileAuth
+from ada.exceptions import (
+    AdaAPIError,
+    AdaAuthError,
+    AdaError,
+    AdaTransferError,
+    AdaValidationError,
+)
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -89,10 +95,17 @@ def discover_webdav_door(api: DcacheAPI, auth: AuthProvider) -> str:
         URL of the door, e.g. ``"https://webdav.example.org:2880"``.
 
     Raises:
-        AdaTransferError: If no WebDAV door could be found by any method.
+        AdaTransferError: If no WebDAV door could be found by any method,
+            or the one in the tokenfile doesn't start with ``https://``.
     """
     if isinstance(auth, TokenFileAuth):
         if auth.door:
+            if not auth.door.startswith("https://"):
+                raise AdaTransferError(
+                    f"The WebDAV door '{auth.door}' in '{auth.tokenfile}' doesn't start "
+                    "with 'https://', so your token would go over the network "
+                    "unencrypted. Correct the line that starts with 'url'."
+                )
             logger.debug("WebDAV door from tokenfile: %s", auth.door)
             return auth.door
 
@@ -113,16 +126,42 @@ def discover_webdav_door(api: DcacheAPI, auth: AuthProvider) -> str:
     )
 
 
+def split_door_and_path(target: str) -> tuple[Optional[str], str]:
+    """Split an optional WebDAV door off a dCache path.
+
+    ``https://door.example.org/pnfs/data/file`` gives the door
+    ``https://door.example.org`` and the path ``/pnfs/data/file``.
+
+    Args:
+        target: A dCache path, or a URL.
+
+    Returns:
+        The door, or None for a path without one, and the path.
+
+    Raises:
+        AdaValidationError: If the door doesn't start with ``https://``:
+            credentials would go over the network unencrypted.
+    """
+    if "://" not in target:
+        return None, target
+    parts = urlparse(target)
+    if parts.scheme != "https":
+        raise AdaValidationError(f"The WebDAV door must start with 'https://': '{target}'.")
+    return f"{parts.scheme}://{parts.netloc}", parts.path or "/"
+
+
 def check_door(api: DcacheAPI, door: str) -> None:
-    """Refuse to send the password for the API to an unknown door.
+    """Refuse to send credentials to an unknown door.
 
     For a door that the user gave, instead of one from
     :func:`discover_webdav_door`: after a typing error, or with a URL from
     someone else, it can be any host. Nothing is sent to the door itself.
 
-    Only netrc authentication is checked. The door is fine if its host is
-    the API host, has its own netrc entry, or is that of a door that
-    dCache names. Only the last one costs requests.
+    The door is fine if its host is the API host, that of the door that
+    belongs to the token, one with its own netrc entry, a trusted one in
+    the configuration, or that of a door that dCache names. Only the last
+    one costs requests. X.509 proxies are not checked, because the server
+    doesn't get to see the private key.
 
     Args:
         api: Client for the REST API.
@@ -132,18 +171,36 @@ def check_door(api: DcacheAPI, door: str) -> None:
         AdaAuthError: If the door is unknown.
     """
     auth = api.auth
-    if not isinstance(auth, NetrcAuth) or auth.has_entry_for(door):
-        return
     host = _host(door)
+    if isinstance(auth, NetrcAuth):
+        if auth.has_entry_for(door):
+            return
+        credentials = f"the password for '{auth.hostname}'"
+        fix = (
+            f"add a line to '{auth.netrcfile}':\n"
+            f"    machine {host} login <username> password <password>"
+        )
+    elif isinstance(auth, TokenAuth):
+        if host in (_host(api.base_url), _host(auth.door or "")):
+            return
+        credentials = "your token"
+        fix = (
+            "add its host name to 'trusted_doors' in ~/.ada/ada.conf:\n"
+            f"    trusted_doors={','.join([*api.trusted_doors, host])}"
+        )
+    else:
+        return
+
+    if host in api.trusted_doors:
+        logger.debug("%s is in trusted_doors", host)
+        return
     if host == _host(_door_from_config_js(api) or "") or host in _hosts_from_doors_api(api):
         logger.debug("dCache names %s as a WebDAV door", host)
         return
     raise AdaAuthError(
         f"dCache doesn't name '{host}' as one of its WebDAV doors, so ADA doesn't send "
-        f"it the password for '{auth.hostname}'. Check the address, or leave the "
-        "door out, so ADA finds one itself. If the address is right, add a line to "
-        f"'{auth.netrcfile}':\n"
-        f"    machine {host} login <username> password <password>"
+        f"it {credentials}. Check the address, or leave the door out, so ADA finds one "
+        f"itself. If the address is right, {fix}"
     )
 
 
@@ -182,7 +239,11 @@ def _door_from_config_js(api: DcacheAPI) -> Optional[str]:
         return None
     if not isinstance(data, dict):
         return None
-    return data.get("dcache-view.endpoints.webdav") or None
+    door = data.get("dcache-view.endpoints.webdav") or None
+    if door and not door.startswith("https://"):
+        logger.debug("Ignoring the WebDAV door from config.js, which has no https: %s", door)
+        return None
+    return door
 
 
 def _door_from_doors_api(api: DcacheAPI) -> Optional[str]:

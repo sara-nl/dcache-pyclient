@@ -433,7 +433,8 @@ machine dcache-api.example.org login <username> password <password>
 Add an entry for the host of the WebDAV door if it needs other credentials. With `--debug`, ADA shows which entry it uses.
 
 If you give a WebDAV door yourself (`https://webdav.example.org:2880/pnfs/...`) and dCache doesn't name it as one of its
-doors, ADA refuses to send your password there, unless the netrc file has an entry for that host.
+doors, ADA refuses to send your password or token there: after a typing error, for example, it could be any server. If you
+trust the door, add its host name to `trusted_doors` in `ada.conf`, or, for a password, add an entry to the netrc file.
 
 **Warning:** don't put a real password in a `default` entry. It is used for every host without an entry of its own, so
 after a typing error in the API address, for example, your password goes to the wrong server. Use an entry with a host

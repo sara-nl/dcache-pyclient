@@ -13,7 +13,7 @@ import json
 import logging
 import re
 import ssl
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, Sequence
 from urllib.parse import urlsplit
 
 import httpx
@@ -301,6 +301,8 @@ class DcacheAPI:
         verify: Verify the server's TLS certificate. Disabling it logs a
             warning.
         debug: Log each request and response at debug level.
+        trusted_doors: Hosts of WebDAV doors that credentials may be sent
+            to, although dCache doesn't name them. In lowercase.
     """
 
     def __init__(
@@ -309,11 +311,13 @@ class DcacheAPI:
         auth: AuthProvider,
         verify: bool = True,
         debug: bool = False,
+        trusted_doors: Sequence[str] = (),
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.auth = auth
         self.verify = verify
         self.debug = debug
+        self.trusted_doors = tuple(trusted_doors)
 
         # Build httpx client with appropriate auth and SSL settings
         client_kwargs: dict[str, Any] = {

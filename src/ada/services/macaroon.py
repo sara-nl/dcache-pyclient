@@ -30,7 +30,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx
 
@@ -58,7 +58,7 @@ from ada.exceptions import (
 )
 from ada.models import MacaroonResult, MacaroonRevocation
 from ada.utils import encode_path, normalize_path
-from ada.webdav import check_door, discover_webdav_door
+from ada.webdav import check_door, discover_webdav_door, split_door_and_path
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -391,7 +391,7 @@ class MacaroonService:
         _refuse_macaroon_auth(auth)
 
         # Validate everything before contacting dCache.
-        door, path = _split_door_and_path(path)
+        door, path = split_door_and_path(path)
         if not path.startswith("/"):
             raise AdaValidationError(
                 f"The path must be an absolute dCache path, starting with '/': '{path}'."
@@ -522,7 +522,7 @@ class MacaroonService:
                 MacaroonRevocation.ALREADY_REVOKED, iid, properties=properties, expires=expires,
             )
         if door:
-            door, _ = _split_door_and_path(door)
+            door, _ = split_door_and_path(door)
             check_door(self._api, door)
         else:
             door = discover_webdav_door(self._api, auth)
@@ -761,18 +761,6 @@ def _check_revocation_response(
     else:
         text = f"dCache refused to revoke the macaroon (HTTP {status}): {message}"
     raise AdaAPIError(text, status_code=status, response_body=response.text)
-
-
-def _split_door_and_path(target: str) -> tuple[Optional[str], str]:
-    """Split an optional WebDAV door prefix off a dCache path."""
-    if "://" not in target:
-        return None, target
-    parts = urlsplit(target)
-    if parts.scheme != "https":
-        raise AdaValidationError(
-            f"The WebDAV door must start with 'https://': '{target}'."
-        )
-    return f"{parts.scheme}://{parts.netloc}", parts.path or "/"
 
 
 def _error_text(response: httpx.Response) -> str:

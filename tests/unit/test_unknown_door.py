@@ -1,14 +1,14 @@
-"""The password for the API doesn't go to an unknown WebDAV door (#168)."""
+"""Credentials don't go to an unknown WebDAV door, or unencrypted (#168, #173)."""
 
 import httpx
 import pytest
 
 from ada.api import DcacheAPI
-from ada.auth import NetrcAuth, TokenAuth
-from ada.exceptions import AdaAuthError
+from ada.auth import NetrcAuth, ProxyAuth, TokenAuth, TokenFileAuth
+from ada.exceptions import AdaAuthError, AdaValidationError
 from ada.services.macaroon import MacaroonService
 from ada.services.transfer import TransferService
-from ada.webdav import check_door
+from ada.webdav import check_door, split_door_and_path
 from tests.unit.test_macaroon import make_macaroon
 
 API_HOST = "api.example.org"
@@ -113,34 +113,119 @@ def test_no_credentials_for_api(make_api):
         check_door(make_api("", _DCache()), UNKNOWN_DOOR)
 
 
-def test_other_authentication_is_not_checked():
-    dcache = _DCache()
-    api = DcacheAPI(API, TokenAuth("token"))
+# ---- Tokens (#173) ----
+
+
+def _token_api(dcache, auth=None, **kwargs):
+    api = DcacheAPI(API, auth or TokenAuth("secret-token"), **kwargs)
     api._client = httpx.Client(transport=httpx.MockTransport(dcache))
+    return api
+
+
+@pytest.mark.parametrize("door, requests", [
+    (f"https://{API_HOST.upper()}:2880", 0), (CONFIG_JS_DOOR, 1), (LISTED_DOOR, 2),
+])
+def test_token_to_known_door(door, requests):
+    dcache = _DCache()
+    check_door(_token_api(dcache), door)
+    assert len(dcache.paths) == requests
+
+
+def test_token_to_unknown_door():
+    with pytest.raises(AdaAuthError) as exc_info:
+        check_door(_token_api(_DCache()), UNKNOWN_DOOR)
+    message = str(exc_info.value)
+    assert "doesn't send it your token" in message
+    assert message.endswith("ada.conf:\n    trusted_doors=unknown.example.org")
+    assert "secret" not in message
+
+
+def test_message_keeps_other_trusted_doors():
+    with pytest.raises(AdaAuthError, match=r"trusted_doors=a.example.org,unknown.example.org$"):
+        check_door(_token_api(_DCache(), trusted_doors=["a.example.org"]), UNKNOWN_DOOR)
+
+
+def test_door_of_tokenfile(tmp_path, make_jwt_token):
+    path = tmp_path / "rclone.conf"
+    path.write_text(f"url = {UNKNOWN_DOOR}\nbearer_token = {make_jwt_token()}\n")
+    path.chmod(0o600)
+    dcache = _DCache()
+    api = _token_api(dcache, TokenFileAuth(str(path)))
     check_door(api, UNKNOWN_DOOR)
+    assert dcache.paths == []
+    with pytest.raises(AdaAuthError, match="doesn't name 'unknown2"):
+        check_door(api, "https://unknown2.example.org")
+
+
+def test_trusted_door(make_api):
+    dcache = _DCache()
+    netrc_api = make_api(API_ENTRY, dcache)
+    netrc_api.trusted_doors = ("unknown.example.org",)
+    check_door(netrc_api, UNKNOWN_DOOR)
+    check_door(_token_api(dcache, trusted_doors=["unknown.example.org"]), UNKNOWN_DOOR)
+    assert dcache.paths == []
+
+
+class _ProxyAuth(ProxyAuth):
+    def __init__(self):
+        pass  # no proxy file
+
+    def get_ssl_context(self):
+        return None
+
+
+def test_proxy_is_not_checked():
+    dcache = _DCache()
+    check_door(_token_api(dcache, _ProxyAuth()), UNKNOWN_DOOR)
     assert dcache.paths == []
 
 
 # ---- Every operation with a door checks it ----
 
 
-@pytest.mark.parametrize("operation", ["upload", "download", "getmacaroon", "revokemacaroon"])
-def test_operation_is_refused_first(make_api, tmp_path, operation):
-    dcache = _DCache()
-    api = make_api(API_ENTRY, dcache)
-    url = f"{UNKNOWN_DOOR}/data/file"
+def _run(operation, api, door, tmp_path):
+    url = f"{door}/data/file"
     local = tmp_path / "file"
     macaroons = MacaroonService(api, http_client=api._client)
+    if operation == "upload":
+        local.write_bytes(b"data")
+        TransferService(api).upload(str(local), url)
+    elif operation == "download":
+        TransferService(api).download(url, str(local))
+    elif operation == "getmacaroon":
+        macaroons.get_macaroon(url, permissions="DOWNLOAD", duration="1h")
+    else:
+        macaroons.revoke_macaroon(make_macaroon(), door=door)
+
+
+OPERATIONS = ["upload", "download", "getmacaroon", "revokemacaroon"]
+
+
+@pytest.mark.parametrize("token", [False, True])
+@pytest.mark.parametrize("operation", OPERATIONS)
+def test_operation_is_refused_first(make_api, tmp_path, operation, token):
+    dcache = _DCache()
+    api = _token_api(dcache) if token else make_api(API_ENTRY, dcache)
     with pytest.raises(AdaAuthError, match="doesn't name 'unknown.example.org'"):
-        if operation == "upload":
-            local.write_bytes(b"data")
-            TransferService(api).upload(str(local), url)
-        elif operation == "download":
-            TransferService(api).download(url, str(local))
-        elif operation == "getmacaroon":
-            macaroons.get_macaroon(url, permissions="DOWNLOAD", duration="1h")
-        else:
-            macaroons.revoke_macaroon(make_macaroon(), door=UNKNOWN_DOOR)
+        _run(operation, api, UNKNOWN_DOOR, tmp_path)
     # Only the door lookup, after the check whether the macaroon was revoked.
     extra = ["/api/v1/user"] if operation == "revokemacaroon" else []
     assert dcache.paths == extra + ["/scripts/config.js", "/api/v1/doors"]
+
+
+@pytest.mark.parametrize("operation", OPERATIONS)
+@pytest.mark.parametrize("door", [f"http://{API_HOST}", "http://webdav.example.org"])
+def test_door_without_https(tmp_path, operation, door):
+    # Also refused if ADA knows the host
+    api = _token_api(_DCache(), trusted_doors=[API_HOST, "webdav.example.org"])
+    with pytest.raises(AdaValidationError, match="must start with 'https://'"):
+        _run(operation, api, door, tmp_path)
+
+
+@pytest.mark.parametrize("target, expected", [
+    ("https://door.example.org:2880/data/file", ("https://door.example.org:2880", "/data/file")),
+    ("https://door.example.org", ("https://door.example.org", "/")),
+    ("/data/file", (None, "/data/file")),
+])
+def test_split_door_and_path(target, expected):
+    assert split_door_and_path(target) == expected

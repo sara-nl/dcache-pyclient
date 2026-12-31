@@ -57,6 +57,10 @@ class AdaConfig:
     #: macaroons, comma-separated (``macaroon_ip``, ``$ada_macaroon_ip``).
     #: E.g. set by a sysadmin in ``/etc/ada.conf`` on a shared system.
     macaroon_ip: Optional[str] = None
+    #: Hosts of WebDAV doors that credentials may be sent to, although
+    #: dCache doesn't name them (``trusted_doors``, comma-separated;
+    #: ``$ada_trusted_doors``). In lowercase.
+    trusted_doors: list[str] = field(default_factory=list)
     #: Extra curl options of the Bash version. Not read from config
     #: files, and not used.
     curl_options: list[str] = field(default_factory=list)
@@ -98,7 +102,7 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     environment variables (``ada_api``, ``ada_debug``,
     ``ada_channel_timeout``, ``ada_upload_stall_timeout``, ``ada_igtf``,
     ``ada_tokenfile``, ``ada_tokenclient``, ``ada_netrcfile``,
-    ``ada_macaroon_ip``) override the files.
+    ``ada_macaroon_ip``, ``ada_trusted_doors``) override the files.
 
     Args:
         paths: Config files to read, highest precedence first. Files
@@ -112,7 +116,8 @@ def load_config(paths: Optional[list[str]] = None) -> AdaConfig:
     Raises:
         AdaSecurityError: If a config file is writable by others.
         AdaConfigError: If ``upload_stall_timeout`` is not a positive
-            whole number.
+            whole number, or ``trusted_doors`` has something else than
+            host names.
     """
     config = AdaConfig()
     search_paths = paths or _default_config_paths()
@@ -181,6 +186,18 @@ def _positive_seconds(name: str, value: str) -> int:
     return seconds
 
 
+def _host_names(name: str, value: str) -> list[str]:
+    """Parse a comma-separated list of host names; ``name`` is the setting."""
+    hosts = [host.strip().lower() for host in value.split(",") if host.strip()]
+    for host in hosts:
+        if not re.fullmatch(r"[\w.-]+", host):
+            raise AdaConfigError(
+                f"{name} must be a comma-separated list of host names, without "
+                f"'https://', port or path, e.g. webdav.example.org. Got: '{host}'"
+            )
+    return hosts
+
+
 def _apply_config_value(config: AdaConfig, key: str, value: str) -> None:
     """Apply a single config key/value pair."""
     if key == "api":
@@ -204,6 +221,8 @@ def _apply_config_value(config: AdaConfig, key: str, value: str) -> None:
         config.netrcfile = value
     elif key == "macaroon_ip":
         config.macaroon_ip = value
+    elif key == "trusted_doors":
+        config.trusted_doors = _host_names("trusted_doors in ada.conf", value)
 
 
 def _apply_env_vars(config: AdaConfig) -> None:
@@ -229,3 +248,5 @@ def _apply_env_vars(config: AdaConfig) -> None:
         config.netrcfile = v
     if v := os.environ.get("ada_macaroon_ip"):
         config.macaroon_ip = v
+    if v := os.environ.get("ada_trusted_doors"):
+        config.trusted_doors = _host_names("$ada_trusted_doors", v)
