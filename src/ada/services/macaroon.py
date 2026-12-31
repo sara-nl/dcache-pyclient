@@ -585,7 +585,7 @@ class MacaroonService:
         )
         try:
             return client.post(
-                url, headers=headers, content=json.dumps(body), auth=auth.get_httpx_auth(),
+                url, headers=headers, content=json.dumps(body), auth=auth.get_httpx_auth(url),
             )
         finally:
             if client is not self._http_client:
@@ -597,7 +597,7 @@ class MacaroonService:
     ) -> str:
         status = response.status_code
         if status == 401:
-            raise authentication_error(response, auth)
+            raise authentication_error(response, auth, door)
         if status == 403:
             raise AdaForbiddenError(
                 f"dCache refused to issue a macaroon for '{path}': "
@@ -712,7 +712,7 @@ def _check_revocation_response(
         f"them its Issue ID ({iid})."
     )
     if status == 401:
-        error = authentication_error(response, auth)
+        error = authentication_error(response, auth, door)
         if self_auth and "revoked" in error.reason.lower():
             # dCache refuses the macaroon itself, because it was revoked before.
             logger.debug("Macaroon %s was already revoked", iid)

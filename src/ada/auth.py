@@ -90,10 +90,13 @@ class AuthProvider(ABC):
         """
         return self.method_name()
 
-    def rejection_hint(self) -> str:
+    def rejection_hint(self, url: Optional[str] = None) -> str:
         """Suggest what to check when dCache rejects the credentials.
 
         Used when dCache doesn't say why it rejected them.
+
+        Args:
+            url: The URL of the rejected request. Defaults to the API.
 
         Returns:
             A hint for the user.
@@ -213,8 +216,11 @@ class AuthProvider(ABC):
         """
         return ""
 
-    def get_httpx_auth(self) -> Any:
+    def get_httpx_auth(self, url: Optional[str] = None) -> Any:
         """Get httpx credentials, for methods that need them.
+
+        Args:
+            url: The URL of the request. Defaults to the API.
 
         Returns:
             E.g. ``httpx.BasicAuth`` for netrc authentication, or None.
@@ -251,7 +257,7 @@ class TokenAuth(AuthProvider):
     def describe(self) -> str:
         return f"token ({self.source})"
 
-    def rejection_hint(self) -> str:
+    def rejection_hint(self, url: Optional[str] = None) -> str:
         return (
             "Check that the token is valid and was issued for this "
             "dCache instance."
@@ -413,8 +419,13 @@ class TokenOidcAgentAuth(TokenAuth):
         return super().headers()
 
 
-def _parse_netrc(path: str, hostname: str) -> tuple[str, str]:
-    """Parse a netrc file for the login/password of the given host.
+#: The key of the ``default`` entry in the result of :func:`_parse_netrc`.
+#: Not a possible host name, because a netrc file can't contain an empty one.
+_NETRC_DEFAULT = ""
+
+
+def _parse_netrc(path: str) -> dict[str, dict[str, str]]:
+    """Parse a netrc file.
 
     Reimplemented instead of using the stdlib ``netrc`` module, which
     silently strips backslashes from values — a long-standing, deliberately
@@ -422,10 +433,14 @@ def _parse_netrc(path: str, hostname: str) -> tuple[str, str]:
     corrupts any password containing one. ``curl --netrc`` does not have
     this bug, so this parser matches curl's plain whitespace-tokenized
     behavior instead.
+
+    Returns:
+        For each host name, in lowercase, a dict with ``login``,
+        ``password`` and ``account``, as far as the entry has them. The
+        ``default`` entry has the key :data:`_NETRC_DEFAULT`.
     """
     text = Path(path).read_text(encoding="utf-8")
     entries: dict[str, dict[str, str]] = {}
-    default: dict[str, str] = {}
     current: Optional[dict[str, str]] = None
     in_macdef = False
     for line in text.splitlines():
@@ -438,10 +453,10 @@ def _parse_netrc(path: str, hostname: str) -> tuple[str, str]:
         while i < len(tokens):
             keyword = tokens[i]
             if keyword == "machine" and i + 1 < len(tokens):
-                current = entries.setdefault(tokens[i + 1], {})
+                current = entries.setdefault(tokens[i + 1].lower(), {})
                 i += 2
             elif keyword == "default":
-                current = default
+                current = entries.setdefault(_NETRC_DEFAULT, {})
                 i += 1
             elif keyword in ("login", "password", "account") and current is not None and i + 1 < len(tokens):
                 current[keyword] = tokens[i + 1]
@@ -453,20 +468,21 @@ def _parse_netrc(path: str, hostname: str) -> tuple[str, str]:
             else:
                 i += 1
 
-    entry = entries.get(hostname, default)
-    return entry.get("login", ""), entry.get("password", "")
+    return entries
 
 
 class NetrcAuth(AuthProvider):
     """Username and password (HTTP Basic) authentication, from a netrc file.
 
-    The login and password of the ``machine`` entry for the API host are
-    used, or the ``default`` entry if there is none.
+    The REST API and the WebDAV doors of a dCache instance often run on
+    different hosts, so the entry is chosen for each request: the
+    ``machine`` entry for the host that the request goes to; if there is
+    none, the one for the API host; and otherwise the ``default`` entry.
 
     Args:
         netrcfile: Path of the netrc file. ``~`` is expanded. Defaults
             to ``~/.netrc``.
-        hostname: Host name of the API, to find its entry.
+        hostname: Host name of the API.
 
     Raises:
         FileNotFoundError: If the file does not exist.
@@ -476,6 +492,7 @@ class NetrcAuth(AuthProvider):
     def __init__(self, netrcfile: Optional[str] = None, hostname: Optional[str] = None) -> None:
         self.netrcfile = str(Path(netrcfile).expanduser()) if netrcfile else str(Path.home() / ".netrc")
         self.hostname = hostname
+        self._logged_hosts: set[str] = set()
         check_file_permissions(self.netrcfile)
 
     def headers(self) -> dict[str, str]:
@@ -488,30 +505,79 @@ class NetrcAuth(AuthProvider):
     def describe(self) -> str:
         return f"netrc ({self.netrcfile})"
 
-    def rejection_hint(self) -> str:
+    def rejection_hint(self, url: Optional[str] = None) -> str:
+        host = self._request_host(url)
+        try:
+            name, _ = self._find_entry(host)
+        except AdaAuthError:  # e.g. the file has just been changed
+            name = host
+        if name == host:
+            return f"Check the username and password for {host} in the netrc file."
+        entry = f"the entry for {name}" if name else "the default entry"
         return (
-            f"Check the username and password for {self.hostname} "
-            "in the netrc file."
+            f"The netrc file has no entry for {host}, so ADA used {entry}. Check "
+            f"its username and password, or add an entry for {host}."
         )
 
-    def get_httpx_auth(self) -> Any:
-        """Parse netrc and return httpx BasicAuth for the API host."""
-        if not self.hostname:
+    def get_httpx_auth(self, url: Optional[str] = None) -> Any:
+        """Get the username and password for a request, from the netrc file.
+
+        Args:
+            url: The URL of the request. Defaults to the API.
+
+        Returns:
+            The ``httpx.BasicAuth``.
+
+        Raises:
+            AdaAuthError: If the file can't be read, or has no username
+                and password for the request.
+        """
+        host = self._request_host(url)
+        name, entry = self._find_entry(host)
+        if host not in self._logged_hosts:
+            self._logged_hosts.add(host)
+            logger.debug(
+                "Credentials for %s: using the netrc entry %s",
+                host, f"for {name}" if name else "'default'",
+            )
+        return httpx.BasicAuth(username=entry["login"], password=entry["password"])
+
+    def _request_host(self, url: Optional[str]) -> str:
+        """The host of a URL, or the API host without a URL."""
+        host = _extract_hostname(url) if url else self.hostname
+        if not host:
             raise AdaAuthError(
                 "Cannot use netrc authentication without knowing the API hostname."
             )
+        return host.lower()
 
+    def _find_entry(self, host: str) -> tuple[str, dict[str, str]]:
+        """Find the netrc entry for a request to a host.
+
+        Returns:
+            The host name of the entry, or an empty string for the
+            ``default`` entry, and the entry.
+        """
         try:
-            login, password = _parse_netrc(self.netrcfile, self.hostname)
+            entries = _parse_netrc(self.netrcfile)
         except OSError as exc:
             raise AdaAuthError(f"Cannot read netrc file '{self.netrcfile}': {exc}") from exc
 
-        if not login or not password:
-            raise AdaAuthError(
-                f"No credentials found for host '{self.hostname}' in '{self.netrcfile}'."
-            )
+        for name in (host, (self.hostname or "").lower(), _NETRC_DEFAULT):
+            if name not in entries:
+                continue
+            entry = entries[name]
+            if not entry.get("login") or not entry.get("password"):
+                which = f"entry for '{name}'" if name else "default entry"
+                raise AdaAuthError(
+                    f"The {which} in '{self.netrcfile}' has no login or no password."
+                )
+            return name, entry
 
-        return httpx.BasicAuth(username=login, password=password)
+        raise AdaAuthError(
+            f"No credentials found for host '{host}' in '{self.netrcfile}'. Add a line:\n"
+            f"    machine {host} login <username> password <password>"
+        )
 
 
 class ProxyAuth(AuthProvider):
@@ -562,7 +628,7 @@ class ProxyAuth(AuthProvider):
     def method_name(self) -> str:
         return "proxy"
 
-    def rejection_hint(self) -> str:
+    def rejection_hint(self, url: Optional[str] = None) -> str:
         return (
             "Check that the proxy certificate is valid and that dCache "
             "knows your identity (DN or VO)."

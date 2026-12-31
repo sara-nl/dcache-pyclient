@@ -419,6 +419,22 @@ world-readable or world-writable:
 ada-cli --netrc --api <URL> whoami
 ada-cli --netrcfile /path/to/netrc --api <URL> whoami
 ```
+The API and the WebDAV door, which ADA uses for uploads, downloads and macaroons, often run on different hosts. For each
+request, ADA uses the first of these entries that the netrc file has:
+
+1. the entry for the host that the request goes to;
+2. the entry for the API host;
+3. the `default` entry.
+
+So if you have the same username and password everywhere, an entry for the API host is enough:
+```
+machine dcache-api.example.org login <username> password <password>
+```
+Add an entry for the host of the WebDAV door if it needs other credentials. With `--debug`, ADA shows which entry it uses.
+
+**Warning:** don't put a real password in a `default` entry. It is used for every host without an entry of its own, so
+after a typing error in the API address, for example, your password goes to the wrong server. Use an entry with a host
+name instead.
 
 Use `--proxy` to explicitly request X.509 proxy authentication, reading the
 proxy certificate from `$X509_USER_PROXY` (or `/tmp/x509up_u<uid>` if unset),

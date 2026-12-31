@@ -2,8 +2,9 @@
 
 A macaroon can't be obtained with a macaroon, so these tests need another
 authentication method in the target environment file: ``netrcfile`` (a
-netrc file with an entry for the API host) or ``tokenclient`` (an
-oidc-agent account). Without one, the tests are skipped.
+netrc file with an entry for the API host, and one for the WebDAV door if
+that needs other credentials) or ``tokenclient`` (an oidc-agent account).
+Without one, the tests are skipped.
 
 The revocation tests revoke a few short-lived macaroons per run. dCache
 limits how many macaroons a user can revoke (by default 100), but a

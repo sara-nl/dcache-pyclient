@@ -96,7 +96,8 @@ class AdaClient:
         tokenclient: Name of an oidc-agent account to get OIDC tokens
             from. Needs oidc-agent to be installed and running, and
             ``pip install 'dcache-pyclient[oidc-agent]'``.
-        netrc: Netrc file with a username and password for the API host.
+        netrc: Netrc file with a username and password for the API host,
+            and optionally others for the hosts of WebDAV doors.
             An empty string means ``~/.netrc``. Must not be readable or
             writable by others.
         proxy: X.509 proxy certificate file. An empty string means
