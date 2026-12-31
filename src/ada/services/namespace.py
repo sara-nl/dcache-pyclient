@@ -8,11 +8,17 @@ to walk through directories.
 from __future__ import annotations
 
 import logging
+import posixpath
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Optional
 
-from ada.exceptions import AdaNotFoundError, AdaPathError, AdaValidationError
+from ada.exceptions import (
+    AdaForbiddenError,
+    AdaNotFoundError,
+    AdaPathError,
+    AdaValidationError,
+)
 from ada.models import Checksum, FileInfo, FileType, Locality
 from ada.utils import encode_path, resolve_paths, confirm_deletion
 
@@ -23,6 +29,23 @@ logger = logging.getLogger("ada.services.namespace")
 
 #: Maximum number of directory levels that a recursive mkdir creates at once.
 MAX_RECURSIVE_MKDIR = 10
+
+
+#: Maximum number of symlinks to name in an error message.
+_MAX_LINKS_SHOWN = 10
+
+
+def _symlinks_inside_message(path: str, links: list[str]) -> str:
+    """The error for a directory that can't be deleted because of symlinks."""
+    shown = "".join(f"\n    {link}" for link in links[:_MAX_LINKS_SHOWN])
+    if len(links) > _MAX_LINKS_SHOWN:
+        shown += f"\n    ... and {len(links) - _MAX_LINKS_SHOWN} more"
+    return (
+        f"'{path}' contains symlinks. ADA can't delete these, because dCache "
+        "would delete the files and directories that they point to. Nothing "
+        "has been deleted. First delete the symlinks through an NFS mount of "
+        f"dCache:{shown}"
+    )
 
 
 class NamespaceService:
@@ -197,18 +220,24 @@ class NamespaceService:
         )
         return "created"
 
-    def mv(self, source: str, destination: str) -> str:
+    def mv(self, source: str, destination: str, check_symlink: bool = True) -> str:
         """Move or rename a file or directory.
+
+        dCache follows symlinks, so moving one would move its target.
+        That's why ADA refuses a symlink.
 
         Args:
             source: Current dCache path.
             destination: New dCache path. Must not exist yet.
+            check_symlink: Check that ``source`` is not a symlink. This
+                takes a listing of its parent directory.
 
         Returns:
             ``"moved"``.
 
         Raises:
-            AdaPathError: If the destination already exists.
+            AdaPathError: If the destination already exists, or the source
+                is a symlink.
             AdaNotFoundError: If the source does not exist.
             AdaTokenPermissionError: If the macaroon doesn't allow it.
         """
@@ -221,6 +250,8 @@ class NamespaceService:
         except AdaPathError:
             raise
 
+        if check_symlink:
+            self._refuse_symlink(source, "move")
         self._api.post(
             f"namespace/{self._enc(source)}",
             json={"action": "mv", "destination": destination},
@@ -228,9 +259,17 @@ class NamespaceService:
         return "moved"
 
     def delete(
-        self, path: str, recursive: bool = False, force: bool = False
+        self,
+        path: str,
+        recursive: bool = False,
+        force: bool = False,
+        check_symlink: bool = True,
     ) -> None:
         """Delete a file or directory.
+
+        dCache follows symlinks, so deleting one would delete its target.
+        That's why ADA refuses a symlink, and a directory that contains
+        one, before anything is deleted.
 
         Args:
             path: dCache path of a file or directory.
@@ -238,49 +277,113 @@ class NamespaceService:
                 directory with all its contents.
             force: Don't ask on the terminal for confirmation before
                 each subdirectory is deleted.
+            check_symlink: Check that ``path`` itself is not a symlink.
+                This takes a listing of its parent directory.
 
         Raises:
             AdaPathError: If the path is a directory and ``recursive``
-                is False.
+                is False, or if it is or contains a symlink.
             AdaNotFoundError: If the path does not exist.
             SystemExit: If the user does not confirm the deletion.
         """
-
-        """Recursively delete all children then the directory itself."""
-
-        file_type = self.get_file_type(path)
-        if file_type == FileType.DIR:
-            if not recursive:     
-                raise AdaPathError(
-                    f"'{path}' is a directory, use --recursive to delete it."
-                )
-            self._api.check_activity(f"delete '{path}'", "DELETE")
-            self._api.check_activity(f"list the contents of '{path}', to delete them", "LIST")
-            base = path.rstrip("/")
-            data = self._api.get(
-                f"namespace/{self._enc(path)}", params={"children": "true"}
+        is_dir = self.get_file_type(path) == FileType.DIR
+        if is_dir and not recursive:
+            raise AdaPathError(
+                f"'{path}' is a directory, use --recursive to delete it."
             )
-            # delete children
-            for child in data.get("children", []):
-                child_path = f"{base}/{child['fileName']}"
-                if child["fileType"] == FileType.REGULAR:
-                    self._delete_single(child_path)
-                elif child["fileType"] == FileType.DIR:
-                    if not force:
-                        # prompt confirmation of deletion
-                        if confirm_deletion(path):
-                            self.delete(child_path, recursive, force)
-                        else:
-                            raise SystemExit(f"Deleting '{path}' aborted.")                    
-                    else:
-                        # delete all children recursively
-                        self.delete(child_path, recursive, force)
-            # delete empty dir
-            self._delete_single(path)            
-        else:
-            # delete file
-            self._api.check_activity(f"delete '{path}'", "DELETE")
+        self._api.check_activity(f"delete '{path}'", "DELETE")
+        if is_dir:
+            self._api.check_activity(f"list the contents of '{path}', to delete them", "LIST")
+        if check_symlink:
+            self._refuse_symlink(path, "delete")
+        if not is_dir:
             self._delete_single(path)
+            return
+
+        # List everything first, so that nothing is deleted if there is a
+        # symlink somewhere.
+        contents: dict[str, list[tuple[str, str]]] = {}
+        self._collect_contents(path, contents)
+        links = [
+            child for children in contents.values()
+            for child, file_type in children if file_type == FileType.LINK
+        ]
+        if links:
+            raise AdaPathError(_symlinks_inside_message(path, links))
+        self._delete_contents(path, contents, force)
+
+    def _collect_contents(
+        self, path: str, contents: dict[str, list[tuple[str, str]]]
+    ) -> None:
+        """List a directory and its subdirectories.
+
+        Args:
+            path: dCache path of the directory.
+            contents: Gets the path and type of each child, by directory.
+        """
+        base = path.rstrip("/")
+        data = self._api.get(
+            f"namespace/{self._enc(path)}", params={"children": "true"}
+        )
+        children = [
+            (f"{base}/{child['fileName']}", child["fileType"])
+            for child in data.get("children", [])
+        ]
+        contents[path] = children
+        for child_path, file_type in children:
+            if file_type == FileType.DIR:
+                self._collect_contents(child_path, contents)
+
+    def _delete_contents(
+        self, path: str, contents: dict[str, list[tuple[str, str]]], force: bool
+    ) -> None:
+        """Delete a directory and what was found in it by :meth:`_collect_contents`."""
+        for child_path, file_type in contents[path]:
+            if file_type == FileType.REGULAR:
+                self._delete_single(child_path)
+            elif file_type == FileType.DIR:
+                if not force and not confirm_deletion(path):
+                    raise SystemExit(f"Deleting '{path}' aborted.")
+                self._delete_contents(child_path, contents, force)
+        self._delete_single(path)
+
+    def _refuse_symlink(self, path: str, action: str) -> None:
+        """Refuse to delete or move a symlink.
+
+        dCache would delete or move its target instead, and leave the
+        symlink (https://github.com/dCache/dcache/issues/8435). For the
+        path itself, dCache gives the type of the target. Only a listing
+        of the parent directory shows the type ``LINK``.
+
+        If the parent directory can't be listed, ADA can't tell, and the
+        path is not refused: some projects don't allow listing.
+
+        Args:
+            path: dCache path.
+            action: ``"delete"`` or ``"move"``, for the error message.
+
+        Raises:
+            AdaPathError: If the path is a symlink.
+        """
+        clean = posixpath.normpath("/" + path.lstrip("/"))
+        parent, name = posixpath.split(clean)
+        if not name:
+            return
+        try:
+            data = self._api.get(
+                f"namespace/{self._enc(parent)}", params={"children": "true"}
+            )
+        except (AdaForbiddenError, AdaNotFoundError) as exc:
+            logger.debug("Can't check whether '%s' is a symlink: %s", path, exc)
+            return
+        for child in data.get("children", []):
+            if child["fileName"] == name and child["fileType"] == FileType.LINK:
+                raise AdaPathError(
+                    f"'{path}' is a symlink. dCache would {action} the file or "
+                    "directory that it points to, and leave the symlink itself, "
+                    f"so ADA refuses this. To {action} the target, give its own "
+                    f"path. To {action} the symlink, use an NFS mount of dCache."
+                )
 
 
     # ---- Helper Methods (also used by other services) ----
@@ -421,20 +524,6 @@ class NamespaceService:
         return files
 
     # ---- Internal ----
-
-    def _delete_recursive(self, path: str) -> None:
-        """Recursively delete all children then the directory itself."""
-        base = path.rstrip("/")
-        data = self._api.get(
-            f"namespace/{self._enc(path)}", params={"children": "true"}
-        )
-        for child in data.get("children", []):
-            child_path = f"{base}/{child['fileName']}"
-            if child["fileType"] == "DIR":
-                self._delete_recursive(child_path)
-            else:
-                self._delete_single(child_path)
-        self._delete_single(path)
 
     def _delete_single(self, path: str) -> None:
         """Delete a single file or empty directory."""

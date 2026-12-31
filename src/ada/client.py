@@ -311,30 +311,47 @@ class AdaClient:
         """
         return self.namespace.mkdir(path, recursive=recursive)
 
-    def mv(self, source: str, destination: str) -> str:
+    def mv(self, source: str, destination: str, check_symlink: bool = True) -> str:
         """Move or rename a file or directory.
 
         Moving a file does not change where its data is stored: a file
         on tape stays on tape, even when it is moved to a directory for
         disk-only data.
 
+        A symlink is refused, because dCache would move its target and
+        leave the symlink itself.
+
         Args:
             source: Current dCache path.
             destination: New dCache path. Must not exist yet.
+            check_symlink: Check that ``source`` is not a symlink. This
+                takes a listing of its parent directory, which can be
+                slow if that is large. Use False only if you already
+                know that it is not a symlink, e.g. from
+                :meth:`longlist` of the parent directory.
 
         Returns:
             ``"moved"``.
 
         Raises:
-            AdaPathError: If the destination already exists.
+            AdaPathError: If the destination already exists, or the source
+                is a symlink.
             AdaNotFoundError: If the source does not exist.
         """
-        return self.namespace.mv(source, destination)
+        return self.namespace.mv(source, destination, check_symlink=check_symlink)
 
     def delete(
-        self, path: str, recursive: bool = False, force: bool = False
+        self,
+        path: str,
+        recursive: bool = False,
+        force: bool = False,
+        check_symlink: bool = True,
     ) -> None:
         """Delete a file or directory.
+
+        A symlink is refused, because dCache would delete its target and
+        leave the symlink itself. A directory that contains symlinks is
+        also refused, before anything is deleted.
 
         Args:
             path: dCache path of a file or directory.
@@ -344,10 +361,15 @@ class AdaClient:
                 confirmation. Without it, the user is asked on the
                 terminal to confirm before each subdirectory is deleted.
                 Use ``force=True`` in scripts.
+            check_symlink: Check that ``path`` itself is not a symlink.
+                This takes a listing of its parent directory, which can
+                be slow if that is large. Use False only if you already
+                know that it is not a symlink, e.g. from
+                :meth:`longlist` of the parent directory.
 
         Raises:
             AdaPathError: If the path is a directory and ``recursive``
-                is False.
+                is False, or if it is or contains a symlink.
             AdaNotFoundError: If the path does not exist.
             SystemExit: If the user does not confirm the deletion.
 
@@ -355,7 +377,9 @@ class AdaClient:
 
             client.delete("/pnfs/example.org/data/tmp", recursive=True, force=True)
         """
-        self.namespace.delete(path, recursive=recursive, force=force)
+        self.namespace.delete(
+            path, recursive=recursive, force=force, check_symlink=check_symlink
+        )
 
     # ---- Label Operations ----
 
