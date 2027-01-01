@@ -141,6 +141,11 @@
 <td><p>—</p></td>
 <td><p>Default IP caveat for <code class="docutils literal notranslate"><span class="pre">getmacaroon</span></code>: comma-separated IP addresses and/or subnets (overridden by <code class="docutils literal notranslate"><span class="pre">--ip</span></code>)</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code></p></td>
+<td><p>string</p></td>
+<td><p>—</p></td>
+<td><p>WebDAV doors that you trust with your token or password: comma-separated host names. Only needed if you give a door yourself, in front of a path, and dCache doesn’t name it as one of its doors</p></td>
+</tr>
 </tbody>
 </table>
 <p>Note that the order of precedence for authentication is (high-to-low):</p>
@@ -254,15 +259,19 @@ value for this run).</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">macaroon_ip</span></code></p></td>
 <td><p>Default IP caveat for <code class="docutils literal notranslate"><span class="pre">getmacaroon</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">BEARER_TOKEN</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ada_trusted_doors</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code></p></td>
+<td><p>WebDAV doors that you trust with your token or password, although dCache doesn’t name them: comma-separated host names</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BEARER_TOKEN</span></code></p></td>
 <td><p>—</p></td>
 <td><p>Direct bearer token string (precedence over ada_tokenfile)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">X509_USER_PROXY</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">X509_USER_PROXY</span></code></p></td>
 <td><p>—</p></td>
 <td><p>X.509 proxy file path</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">X509_CERT_DIR</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">X509_CERT_DIR</span></code></p></td>
 <td><p>—</p></td>
 <td><p>Grid certificate directory</p></td>
 </tr>

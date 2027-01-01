@@ -92,6 +92,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.TokenAuth"><code class="docutils literal notranslate"><span class="pre">TokenAuth</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.door"><code class="docutils literal notranslate"><span class="pre">TokenAuth.door</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.headers"><code class="docutils literal notranslate"><span class="pre">TokenAuth.headers()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.method_name"><code class="docutils literal notranslate"><span class="pre">TokenAuth.method_name()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.describe"><code class="docutils literal notranslate"><span class="pre">TokenAuth.describe()</span></code></a></li>
@@ -106,10 +107,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenAuth.ip_caveat_status"><code class="docutils literal notranslate"><span class="pre">TokenAuth.ip_caveat_status()</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="#ada.auth.TokenFileAuth"><code class="docutils literal notranslate"><span class="pre">TokenFileAuth</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenFileAuth.door"><code class="docutils literal notranslate"><span class="pre">TokenFileAuth.door</span></code></a></li>
-</ul>
-</li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.auth.TokenFileAuth"><code class="docutils literal notranslate"><span class="pre">TokenFileAuth</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.auth.TokenOidcAgentAuth"><code class="docutils literal notranslate"><span class="pre">TokenOidcAgentAuth</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#ada.auth.TokenOidcAgentAuth.headers"><code class="docutils literal notranslate"><span class="pre">TokenOidcAgentAuth.headers()</span></code></a></li>
 </ul>
@@ -209,6 +207,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.tokenclient"><code class="docutils literal notranslate"><span class="pre">AdaConfig.tokenclient</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.netrcfile"><code class="docutils literal notranslate"><span class="pre">AdaConfig.netrcfile</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.macaroon_ip"><code class="docutils literal notranslate"><span class="pre">AdaConfig.macaroon_ip</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.trusted_doors"><code class="docutils literal notranslate"><span class="pre">AdaConfig.trusted_doors</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.curl_options"><code class="docutils literal notranslate"><span class="pre">AdaConfig.curl_options</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ada.config.AdaConfig.validate"><code class="docutils literal notranslate"><span class="pre">AdaConfig.validate()</span></code></a></li>
 </ul>
@@ -403,6 +402,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.PROGRESS_INTERVAL"><code class="docutils literal notranslate"><span class="pre">PROGRESS_INTERVAL</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.STALL_NOTICE_DELAY"><code class="docutils literal notranslate"><span class="pre">STALL_NOTICE_DELAY</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.discover_webdav_door"><code class="docutils literal notranslate"><span class="pre">discover_webdav_door()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ada.webdav.split_door_and_path"><code class="docutils literal notranslate"><span class="pre">split_door_and_path()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.check_door"><code class="docutils literal notranslate"><span class="pre">check_door()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ada.webdav.WebdavClient"><code class="docutils literal notranslate"><span class="pre">WebdavClient</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#ada.webdav.WebdavClient.url_for"><code class="docutils literal notranslate"><span class="pre">WebdavClient.url_for()</span></code></a></li>
@@ -726,7 +726,7 @@ server publishes one.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="ada.api.DcacheAPI">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.api.</span></span><span class="sig-name descname"><span class="pre">DcacheAPI</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.api.DcacheAPI" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.api.</span></span><span class="sig-name descname"><span class="pre">DcacheAPI</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">base_url</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auth</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verify</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trusted_doors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.api.DcacheAPI" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Low-level HTTP client for the dCache REST API.</p>
 <p>All service modules use this client to make API calls. Redirects are
@@ -742,6 +742,8 @@ credentials or client certificate for each request.</p></li>
 <li><p><strong>verify</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Verify the server’s TLS certificate. Disabling it logs a
 warning.</p></li>
 <li><p><strong>debug</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Log each request and response at debug level.</p></li>
+<li><p><strong>trusted_doors</strong> (<em>Sequence</em><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>]</em>) – Hosts of WebDAV doors that credentials may be sent
+to, although dCache doesn’t name them. In lowercase.</p></li>
 </ul>
 </dd>
 </dl>
@@ -1306,6 +1308,13 @@ macaroon; otherwise an empty string.</p>
 </ul>
 </dd>
 </dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ada.auth.TokenAuth.door">
+<span class="sig-name descname"><span class="pre">door</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#ada.auth.TokenAuth.door" title="Link to this definition"></a></dt>
+<dd><p>The WebDAV door that belongs to the token, e.g. from the same file;
+None if unknown.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="ada.auth.TokenAuth.headers">
 <span class="sig-name descname"><span class="pre">headers</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#ada.auth.TokenAuth.headers" title="Link to this definition"></a></dt>
@@ -1545,13 +1554,6 @@ file with more than one token is refused.</p>
 </ul>
 </dd>
 </dl>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="ada.auth.TokenFileAuth.door">
-<span class="sig-name descname"><span class="pre">door</span></span><a class="headerlink" href="#ada.auth.TokenFileAuth.door" title="Link to this definition"></a></dt>
-<dd><p>The WebDAV door (<code class="docutils literal notranslate"><span class="pre">url</span></code>) that belongs to the token; None if
-the file has none.</p>
-</dd></dl>
-
 </dd></dl>
 
 <dl class="py class">
@@ -2980,9 +2982,8 @@ checksum.</p>
     a symlink, or the dCache parent directory doesn’t exist.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If the checksums don’t match, or no WebDAV
     door is found, or a redirect is refused.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If dCache doesn’t name the given door, and it is
+    not in <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the WebDAV door returns an HTTP error.</p></li>
 </ul>
 </dd>
@@ -3037,9 +3038,8 @@ same checksum.</p>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If the file is only on tape (not online),
     the checksums don’t match, no WebDAV door is found, or a
     redirect is refused.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If dCache doesn’t name the given door, and it is
+    not in <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the WebDAV door returns an HTTP error.</p></li>
 </ul>
 </dd>
@@ -3418,9 +3418,8 @@ with a unit, e.g. <code class="docutils literal notranslate"><span class="pre">&
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the client authenticates with a macaroon; or
-    if, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+    if dCache doesn’t name the given door, and it is not in
+    <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If an argument is invalid, e.g. an
     unknown permission or an invalid duration.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If no WebDAV door is found.</p></li>
@@ -3485,9 +3484,8 @@ before; or <code class="docutils literal notranslate"><span class="pre">Macaroon
 <li><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If no macaroon is given and the client
     doesn’t authenticate with one, or it is not a macaroon,
     or it has no Issue ID (<code class="docutils literal notranslate"><span class="pre">iid</span></code> caveat).</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If dCache doesn’t name the given door, and it is
+    not in <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If no WebDAV door is found.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthenticationError" title="ada.exceptions.AdaAuthenticationError"><strong>AdaAuthenticationError</strong></a> – If dCache rejected the credentials.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaForbiddenError" title="ada.exceptions.AdaForbiddenError"><strong>AdaForbiddenError</strong></a> – If the macaroon belongs to another user.</p></li>
@@ -3538,7 +3536,7 @@ existing <code class="docutils literal notranslate"><span class="pre">~/.ada/ada
 </dl>
 <dl class="py class">
 <dt class="sig sig-object py" id="ada.config.AdaConfig">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.config.</span></span><span class="sig-name descname"><span class="pre">AdaConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">igtf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">channel_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upload_stall_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenclient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">netrcfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">macaroon_ip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">curl_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.config.AdaConfig" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ada.config.</span></span><span class="sig-name descname"><span class="pre">AdaConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">igtf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">channel_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3600</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upload_stall_timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tokenclient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">netrcfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">macaroon_ip</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trusted_doors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">curl_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.config.AdaConfig" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Configuration for ADA, assembled from config files, environment
 variables and arguments. Created by <a class="reference internal" href="#ada.config.load_config" title="ada.config.load_config"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_config()</span></code></a>.</p>
@@ -3607,6 +3605,14 @@ E.g. set by a sysadmin in <code class="docutils literal notranslate"><span class
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="ada.config.AdaConfig.trusted_doors">
+<span class="sig-name descname"><span class="pre">trusted_doors</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#ada.config.AdaConfig.trusted_doors" title="Link to this definition"></a></dt>
+<dd><p>Hosts of WebDAV doors that credentials may be sent to, although
+dCache doesn’t name them (<code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code>, comma-separated;
+<code class="docutils literal notranslate"><span class="pre">$ada_trusted_doors</span></code>). In lowercase.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="ada.config.AdaConfig.curl_options">
 <span class="sig-name descname"><span class="pre">curl_options</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#ada.config.AdaConfig.curl_options" title="Link to this definition"></a></dt>
 <dd><p>Extra curl options of the Bash version. Not read from config
@@ -3643,7 +3649,7 @@ file only needs to set the values it wants to override. Then the
 environment variables (<code class="docutils literal notranslate"><span class="pre">ada_api</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_debug</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ada_channel_timeout</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_upload_stall_timeout</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_igtf</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ada_tokenfile</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_tokenclient</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_netrcfile</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ada_macaroon_ip</span></code>) override the files.</p>
+<code class="docutils literal notranslate"><span class="pre">ada_macaroon_ip</span></code>, <code class="docutils literal notranslate"><span class="pre">ada_trusted_doors</span></code>) override the files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>paths</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>] </em><em>| </em><em>None</em>) – Config files to read, highest precedence first. Files
@@ -3658,7 +3664,8 @@ defaults.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaSecurityError" title="ada.exceptions.AdaSecurityError"><strong>AdaSecurityError</strong></a> – If a config file is writable by others.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaConfigError" title="ada.exceptions.AdaConfigError"><strong>AdaConfigError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">upload_stall_timeout</span></code> is not a positive
-    whole number.</p></li>
+    whole number, or <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> has something else than
+    host names.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -4864,7 +4871,8 @@ the remote path (e.g. <code class="docutils literal notranslate"><span class="pr
 <dd class="field-even"><p>URL of the door, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;https://webdav.example.org:2880&quot;</span></code>.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If no WebDAV door could be found by any method.</p>
+<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If no WebDAV door could be found by any method,
+    or the one in the tokenfile doesn’t start with <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
@@ -4873,15 +4881,44 @@ the remote path (e.g. <code class="docutils literal notranslate"><span class="pr
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="ada.webdav.split_door_and_path">
+<span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">split_door_and_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.webdav.split_door_and_path" title="Link to this definition"></a></dt>
+<dd><p>Split an optional WebDAV door off a dCache path.</p>
+<p><code class="docutils literal notranslate"><span class="pre">https://door.example.org/pnfs/data/file</span></code> gives the door
+<code class="docutils literal notranslate"><span class="pre">https://door.example.org</span></code> and the path <code class="docutils literal notranslate"><span class="pre">/pnfs/data/file</span></code>.</p>
+<p>The path is a plain dCache path, not a URL-encoded one. So this
+doesn’t use <a class="reference external" href="https://docs.python.org/3/library/urllib.parse.html#module-urllib.parse" title="(in Python v3.15)"><code class="xref py py-mod docutils literal notranslate"><span class="pre">urllib.parse</span></code></a>, which would cut off a file name at a
+<code class="docutils literal notranslate"><span class="pre">;</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code> or <code class="docutils literal notranslate"><span class="pre">#</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>target</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – A dCache path, or a door followed by a dCache path.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The door, or None for a path without one, and the path.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If the door doesn’t start with <code class="docutils literal notranslate"><span class="pre">https://</span></code>:
+    credentials would go over the network unencrypted. Or if it
+    has no valid host.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a> | None, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="ada.webdav.check_door">
 <span class="sig-prename descclassname"><span class="pre">ada.webdav.</span></span><span class="sig-name descname"><span class="pre">check_door</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">api</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">door</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ada.webdav.check_door" title="Link to this definition"></a></dt>
-<dd><p>Refuse to send the password for the API to an unknown door.</p>
+<dd><p>Refuse to send credentials to an unknown door.</p>
 <p>For a door that the user gave, instead of one from
 <a class="reference internal" href="#ada.webdav.discover_webdav_door" title="ada.webdav.discover_webdav_door"><code class="xref py py-func docutils literal notranslate"><span class="pre">discover_webdav_door()</span></code></a>: after a typing error, or with a URL from
 someone else, it can be any host. Nothing is sent to the door itself.</p>
-<p>Only netrc authentication is checked. The door is fine if its host is
-the API host, has its own netrc entry, or is that of a door that
-dCache names. Only the last one costs requests.</p>
+<p>The door is fine if its host is the API host, that of the door that
+belongs to the token, one with its own netrc entry, a trusted one in
+the configuration, or that of a door that dCache names. Only the last
+one costs requests. X.509 proxies are not checked, because the server
+doesn’t get to see the private key.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -4890,7 +4927,9 @@ dCache names. Only the last one costs requests.</p>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the door is unknown.</p>
+<dd class="field-even"><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the door is unknown. The message names the hosts
+    that are trusted, with the ports of their WebDAV doors, as far
+    as known.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -5790,9 +5829,8 @@ checksum.</p>
     a symlink, or the dCache parent directory doesn’t exist.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If the checksums don’t match, or no WebDAV
     door is found, or a redirect is refused.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If dCache doesn’t name the given door, and it is
+    not in <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the WebDAV door returns an HTTP error.</p></li>
 </ul>
 </dd>
@@ -5847,9 +5885,8 @@ same checksum.</p>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If the file is only on tape (not online),
     the checksums don’t match, no WebDAV door is found, or a
     redirect is refused.</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If dCache doesn’t name the given door, and it is
+    not in <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAPIError" title="ada.exceptions.AdaAPIError"><strong>AdaAPIError</strong></a> – If the WebDAV door returns an HTTP error.</p></li>
 </ul>
 </dd>
@@ -6228,9 +6265,8 @@ with a unit, e.g. <code class="docutils literal notranslate"><span class="pre">&
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If the client authenticates with a macaroon; or
-    if, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+    if dCache doesn’t name the given door, and it is not in
+    <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If an argument is invalid, e.g. an
     unknown permission or an invalid duration.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If no WebDAV door is found.</p></li>
@@ -6295,9 +6331,8 @@ before; or <code class="docutils literal notranslate"><span class="pre">Macaroon
 <li><p><a class="reference internal" href="#ada.exceptions.AdaValidationError" title="ada.exceptions.AdaValidationError"><strong>AdaValidationError</strong></a> – If no macaroon is given and the client
     doesn’t authenticate with one, or it is not a macaroon,
     or it has no Issue ID (<code class="docutils literal notranslate"><span class="pre">iid</span></code> caveat).</p></li>
-<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If, with netrc
-    authentication, dCache doesn’t name the given door and
-    the netrc file has no entry for it.</p></li>
+<li><p><a class="reference internal" href="#ada.exceptions.AdaAuthError" title="ada.exceptions.AdaAuthError"><strong>AdaAuthError</strong></a> – If dCache doesn’t name the given door, and it is
+    not in <code class="docutils literal notranslate"><span class="pre">trusted_doors</span></code> (or the netrc file).</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaTransferError" title="ada.exceptions.AdaTransferError"><strong>AdaTransferError</strong></a> – If no WebDAV door is found.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaAuthenticationError" title="ada.exceptions.AdaAuthenticationError"><strong>AdaAuthenticationError</strong></a> – If dCache rejected the credentials.</p></li>
 <li><p><a class="reference internal" href="#ada.exceptions.AdaForbiddenError" title="ada.exceptions.AdaForbiddenError"><strong>AdaForbiddenError</strong></a> – If the macaroon belongs to another user.</p></li>
