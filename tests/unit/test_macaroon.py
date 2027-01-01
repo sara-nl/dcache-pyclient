@@ -288,6 +288,7 @@ class FakeAPI:
         self.auth = auth or TokenAuth("oidc-token-placeholder")
         self.verify = True
         self.base_url = "https://dcache.example.org:3880/api/v1"
+        self.trusted_doors = ("other.example.org", "door.example.org")
         self.namespace = namespace or {}
         self.list_error = list_error
         self.gets = []
@@ -1116,6 +1117,7 @@ class _FakeClient:
     def __init__(self, status=MacaroonRevocation.REVOKED):
         self.status = status
         self.calls = []
+        self.auth = TokenAuth("placeholder")
 
     def revoke_macaroon(self, macaroon, door=None):
         self.calls.append((macaroon, door))
@@ -1155,6 +1157,7 @@ class TestRevokemacaroonCommand:
 
         assert revoke_env.get_client.call_args.kwargs == {"token": token}
         assert revoke_env.client.calls == [(token, DOOR)]
+        assert revoke_env.client.auth.door == DOOR  # so check_door() trusts it
         assert not path.exists()
         assert (tmp_path / "share.conf.revoked").exists()
         out = capsys.readouterr()

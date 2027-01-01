@@ -136,6 +136,18 @@ class TestDiscoverWebdavDoor:
         )
         assert discover_webdav_door(api, auth) == "https://from-tokenfile.example.org"
 
+    def test_tokenfile_door_without_https(self, tmp_path, make_jwt_token):
+        tokenfile = tmp_path / "rclone.conf"
+        tokenfile.write_text(f"bearer_token = {make_jwt_token()}\nurl = http://door.example.org\n")
+        tokenfile.chmod(0o600)
+        with pytest.raises(AdaTransferError, match="unencrypted"):
+            discover_webdav_door(FakeApi(), TokenFileAuth(str(tokenfile)))
+
+    def test_config_js_door_without_https_is_ignored(self):
+        api = FakeApi(config_js={"dcache-view.endpoints.webdav": "http://door.example.org"})
+        with pytest.raises(AdaTransferError, match="Unable to determine"):
+            discover_webdav_door(api, TokenAuth("sometoken"))
+
     def test_falls_back_to_config_js(self):
         auth = TokenAuth("sometoken")
         api = FakeApi(config_js={"dcache-view.endpoints.webdav": "https://from-config-js.example.org"})

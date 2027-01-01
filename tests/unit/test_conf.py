@@ -204,6 +204,7 @@ class TestBundledConfig:
         assert config.tokenclient is None
         assert config.netrcfile is None
         assert config.macaroon_ip is None
+        assert config.trusted_doors == []
 
 
 class TestMacaroonIp:
@@ -220,6 +221,45 @@ class TestMacaroonIp:
         os.chmod(conf, 0o600)
         monkeypatch.setenv("ada_macaroon_ip", "198.51.100.0/24")
         assert load_config(paths=[str(conf)]).macaroon_ip == "198.51.100.0/24"
+
+
+class TestTrustedDoors:
+    @pytest.fixture
+    def conf(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("ada_trusted_doors", raising=False)
+        path = tmp_path / "ada.conf"
+        path.touch(0o600)
+        return path
+
+    @pytest.mark.parametrize("value, expected", [
+        ("webdav.example.org", ["webdav.example.org"]),
+        ("WebDAV.example.org, door2.example.org,", ["webdav.example.org", "door2.example.org"]),
+        ("", []),
+    ])
+    def test_from_config_file(self, conf, make_jwt_token, value, expected):
+        conf.write_text(f"trusted_doors={value}\n")
+        with AdaClient(api="https://dcache.example.org:3880/api/v1", token=make_jwt_token(),
+                       config_paths=[str(conf)]) as client:
+            assert client.config.trusted_doors == expected
+            assert client._api.trusted_doors == tuple(expected)
+
+    def test_env_overrides_file(self, conf, monkeypatch):
+        conf.write_text("trusted_doors=webdav.example.org\n")
+        monkeypatch.setenv("ada_trusted_doors", "other.example.org")
+        assert load_config(paths=[str(conf)]).trusted_doors == ["other.example.org"]
+
+    @pytest.mark.parametrize("value", [
+        "https://webdav.example.org", "webdav.example.org:2880", "a.example.org b.example.org",
+        "*.example.org",
+    ])
+    def test_only_host_names(self, conf, monkeypatch, value):
+        conf.write_text(f"trusted_doors={value}\n")
+        with pytest.raises(AdaConfigError, match="trusted_doors in ada.conf must be"):
+            load_config(paths=[str(conf)])
+        conf.write_text("")
+        monkeypatch.setenv("ada_trusted_doors", value)
+        with pytest.raises(AdaConfigError, match=r"\$ada_trusted_doors must be"):
+            load_config(paths=[str(conf)])
 
 
 class TestUploadStallTimeout:

@@ -7,6 +7,7 @@ import base64
 import json
 import time
 from unittest.mock import MagicMock
+from urllib.parse import urlparse
 
 import pytest
 
@@ -147,12 +148,18 @@ def pytest_addoption(parser):
 
 # Read input jsonfile for integration test
 @pytest.fixture
-def target_env(request):
+def target_env(request, monkeypatch):
   config_path = request.config.getoption('--target-env')
   with open(config_path) as config_file:
     config_data = json.load(config_file)
   config_data['homedir'] = config_data['homedir'].rstrip('/')
   config_data['testdir'] = config_data['testdir'].rstrip('/')
+  # The tester chose this WebDAV door, so trust it, also when dCache names
+  # its doors differently, e.g. because this is an alias for several hosts.
+  # An environment variable works for both the library and ada-cli.
+  if door := urlparse(config_data.get('webdav', '')).hostname:
+    trusted = os.environ.get('ada_trusted_doors')
+    monkeypatch.setenv('ada_trusted_doors', f'{trusted},{door}' if trusted else door)
   return config_data
 
 

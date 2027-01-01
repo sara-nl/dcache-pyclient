@@ -42,8 +42,9 @@ def _dcache(request):
 @pytest.fixture
 def run(tmp_path, monkeypatch, make_macaroon_token):
     """Run an operation with a macaroon; returns the requests that were sent."""
-    conf = tmp_path / "empty.conf"
-    conf.touch(0o600)
+    conf = tmp_path / "ada.conf"
+    conf.write_text("trusted_doors=door.example.org\n")
+    conf.chmod(0o600)
     local = tmp_path / "local"
     local.write_bytes(b"data")
 

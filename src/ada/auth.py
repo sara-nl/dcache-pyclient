@@ -244,6 +244,10 @@ class TokenAuth(AuthProvider):
         source: Where the token came from, shown by :meth:`describe`.
     """
 
+    #: The WebDAV door that belongs to the token, e.g. from the same file;
+    #: None if unknown.
+    door: Optional[str] = None
+
     def __init__(self, token: str, source: str = "direct") -> None:
         self.token = token.strip()
         self.source = source
@@ -364,9 +368,7 @@ class TokenFileAuth(TokenAuth):
             text, f"file '{tokenfile}'", links=False, check_permissions=tokenfile)
         super().__init__(found.token, source=f"tokenfile: {tokenfile}")
         self.tokenfile = tokenfile
-        #: The WebDAV door (``url``) that belongs to the token; None if
-        #: the file has none.
-        self.door = found.door
+        self.door = found.door  # from ``url``
 
     def _view_command(self) -> str:
         return f"ada-cli viewtoken {shlex.quote(self.tokenfile)}"

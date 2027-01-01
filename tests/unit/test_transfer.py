@@ -22,6 +22,8 @@ def api(mock_api):
     """mock_api with the extra attributes TransferService relies on."""
     mock_api.auth = TokenAuth("tok")
     mock_api.verify = True
+    mock_api.base_url = "https://dcache.example.org/api/v1"
+    mock_api.trusted_doors = ("door.example.org",)
     return mock_api
 
 
@@ -291,18 +293,6 @@ class TestDownload:
             svc = TransferService(api)
             svc.download("/data/file.txt", str(local))
             discover.assert_called_once()
-
-
-class TestSplitDoorAndPath:
-    def test_with_door(self):
-        door, path = TransferService._split_door_and_path("https://door.example.org/pnfs/data/file")
-        assert door == "https://door.example.org"
-        assert path == "/pnfs/data/file"
-
-    def test_without_door(self):
-        door, path = TransferService._split_door_and_path("/pnfs/data/file")
-        assert door is None
-        assert path == "/pnfs/data/file"
 
 
 class TestLocalChecksums:

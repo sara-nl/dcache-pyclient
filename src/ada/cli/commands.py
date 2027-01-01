@@ -432,6 +432,8 @@ def revokemacaroon(parsed_args) -> None:
     # Without other credentials, authenticate with the macaroon itself.
     token = macaroon if source and not explicit_auth else None
     with __get_client__(parsed_args, token=token) as client:
+        if token:
+            client.auth.door = door  # it comes from the same file as the macaroon
         result = client.revoke_macaroon(macaroon, door=door)
     if result.status == MacaroonRevocation.EXPIRED:  # expired just now
         _print_already_expired(expires)

@@ -16,13 +16,17 @@ import logging
 import zlib
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Optional
-from urllib.parse import urlsplit
 
 from ada.exceptions import AdaNotFoundError, AdaPathError, AdaTransferError
 from ada.models import FileType, TransferResult
 from ada.services.checksum import ChecksumService
 from ada.services.namespace import NamespaceService
-from ada.webdav import WebdavClient, check_door, discover_webdav_door
+from ada.webdav import (
+    WebdavClient,
+    check_door,
+    discover_webdav_door,
+    split_door_and_path,
+)
 
 if TYPE_CHECKING:
     from ada.api import DcacheAPI
@@ -105,8 +109,10 @@ class TransferService:
                 verify_checksum) or a symlink, or its parent doesn't exist.
             AdaTransferError: On a checksum mismatch, if no WebDAV door
                 is found, or if a redirect is refused.
-            AdaAuthError: If the given door is unknown to dCache, and has
-                no netrc entry (with netrc authentication).
+            AdaValidationError: If the given door doesn't start with
+                ``https://``.
+            AdaAuthError: If the given door is unknown; see
+                :func:`ada.webdav.check_door`.
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaAPIError: If the WebDAV door returns another HTTP error.
         """
@@ -114,7 +120,7 @@ class TransferService:
         if not source.is_file():
             raise AdaPathError(f"Local file '{local_path}' does not exist or is not a file.")
 
-        door, path = self._split_door_and_path(remote_path)
+        door, path = split_door_and_path(remote_path)
         if door:
             check_door(self._api, door)
         ns = self._get_namespace()
@@ -197,12 +203,14 @@ class TransferService:
                 (with a suggestion to stage it first), on a checksum
                 mismatch, if no WebDAV door is found, or if a redirect
                 is refused.
-            AdaAuthError: If the given door is unknown to dCache, and has
-                no netrc entry (with netrc authentication).
+            AdaValidationError: If the given door doesn't start with
+                ``https://``.
+            AdaAuthError: If the given door is unknown; see
+                :func:`ada.webdav.check_door`.
             AdaAuthenticationError: If dCache rejected the credentials.
             AdaAPIError: If the WebDAV door returns another HTTP error.
         """
-        door, path = self._split_door_and_path(remote_path)
+        door, path = split_door_and_path(remote_path)
         if door:
             check_door(self._api, door)
         ns = self._get_namespace()
@@ -311,18 +319,6 @@ class TransferService:
                 f"local={local_value} remote={remote_value}"
             )
         logger.info("Checksum OK (%s).", checksum_type)
-
-    @staticmethod
-    def _split_door_and_path(target: str) -> tuple[Optional[str], str]:
-        """Split an optional WebDAV door prefix off a dCache path.
-
-        ``https://door.example.org/pnfs/data/file`` -> (door, path).
-        A plain path (no ``://``) is returned as-is, with door=None.
-        """
-        if "://" not in target:
-            return None, target
-        parts = urlsplit(target)
-        return f"{parts.scheme}://{parts.netloc}", parts.path
 
     @staticmethod
     def _local_adler32(path: str) -> str:
