@@ -102,10 +102,57 @@ def test_own_entry_allows_door(make_api):
     assert dcache.paths == []
 
 
-@pytest.mark.parametrize("config_js, doors", [(False, None), (False, []), (True, "no list")])
-def test_refused_if_dcache_names_no_doors(make_api, config_js, doors):
-    with pytest.raises(AdaAuthError, match="doesn't name"):
+@pytest.mark.parametrize("config_js, doors, problem", [
+    (False, [], "dCache doesn't name 'unknown.example.org'"),
+    (False, None, "could not get the list of WebDAV doors"),
+    (True, "no list", "could not get the list of WebDAV doors"),
+])
+def test_refused_if_dcache_names_no_doors(make_api, config_js, doors, problem):
+    with pytest.raises(AdaAuthError, match=problem):
         check_door(make_api(API_ENTRY, _DCache(config_js, doors)), UNKNOWN_DOOR)
+
+
+def _trusted_hosts(api):
+    with pytest.raises(AdaAuthError) as exc_info:
+        check_door(api, UNKNOWN_DOOR)
+    return str(exc_info.value).splitlines()[1]
+
+
+def test_message_names_trusted_hosts(make_api):
+    dcache = _DCache()
+    found = ("webdav.example.org (port 443), listed.example.org (port 2881), "
+             "other.example.org (port 2881).")
+    auth = TokenAuth("secret-token")
+    auth.door = "https://token.example.org:2880"
+    api = _token_api(dcache, auth, trusted_doors=["mine.example.org", "webdav.example.org"])
+    assert _trusted_hosts(api) == (
+        f"Trusted hosts: {API_HOST}, token.example.org (port 2880), mine.example.org, {found}")
+    # Other hosts in the netrc file are nobody else's business
+    private = "machine private.example.org login homer password other-secret\n"
+    assert _trusted_hosts(make_api(API_ENTRY + private, dcache)) == (
+        f"Trusted hosts: {API_HOST}, {found}")
+
+
+def test_message_groups_ports_by_host():
+    # The API host has a door too; the port of the API itself is not shown.
+    doors = [{"protocol": "https", "addresses": [host], "port": port} for host, port in [
+        ("a.example.org", 2883), ("a.example.org", 443), ("A.example.org", 2880),
+        (API_HOST, 2880),
+    ]]
+    assert _trusted_hosts(_token_api(_DCache(config_js=False, doors=doors))) == (
+        f"Trusted hosts: {API_HOST} (port 2880), a.example.org (ports 443, 2880, 2883).")
+
+
+@pytest.mark.parametrize("count, end", [
+    (9, "door8.example.org."),
+    (10, "door8.example.org and 1 more (--debug shows all)."),
+])
+def test_message_limits_trusted_hosts(caplog, count, end):
+    doors = [{"protocol": "https", "addresses": [f"door{i}.example.org"]} for i in range(count)]
+    with caplog.at_level("DEBUG", logger="ada"):
+        line = _trusted_hosts(_token_api(_DCache(config_js=False, doors=doors)))
+    assert line.endswith(end)
+    assert f"door{count - 1}.example.org" in caplog.text
 
 
 def test_no_credentials_for_api(make_api):

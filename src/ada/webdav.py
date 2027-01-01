@@ -161,6 +161,10 @@ def split_door_and_path(target: str) -> tuple[Optional[str], str]:
     return f"https://{host}", slash + path or "/"
 
 
+# Trusted hosts to name in an error message.
+_MAX_SHOWN_HOSTS = 10
+
+
 def check_door(api: DcacheAPI, door: str) -> None:
     """Refuse to send credentials to an unknown door.
 
@@ -179,10 +183,15 @@ def check_door(api: DcacheAPI, door: str) -> None:
         door: URL of the door.
 
     Raises:
-        AdaAuthError: If the door is unknown.
+        AdaAuthError: If the door is unknown. The message names the hosts
+            that are trusted, with the ports of their WebDAV doors, as far
+            as known.
     """
     auth = api.auth
     host = _host(door)
+    # Ports of the WebDAV doors on each trusted host, for the error message.
+    # Trust is about hosts only. The port of the API is not one of a door.
+    trusted: dict[str, set[int]] = {_host(api.base_url): set()}
     if isinstance(auth, NetrcAuth):
         if auth.has_entry_for(door):
             return
@@ -192,7 +201,9 @@ def check_door(api: DcacheAPI, door: str) -> None:
             f"    machine {host} login <username> password <password>"
         )
     elif isinstance(auth, TokenAuth):
-        if host in (_host(api.base_url), _host(auth.door or "")):
+        if auth.door:
+            _add_door(trusted, auth.door)
+        if host in trusted:
             return
         credentials = "your token"
         fix = (
@@ -205,13 +216,41 @@ def check_door(api: DcacheAPI, door: str) -> None:
     if host in api.trusted_doors:
         logger.debug("%s is in trusted_doors", host)
         return
-    if host == _host(_door_from_config_js(api) or "") or host in _hosts_from_doors_api(api):
+    config_js_door = _door_from_config_js(api) or ""
+    config_js_host = _host(config_js_door)
+    listed = None if host == config_js_host else _hosts_from_doors_api(api)
+    if host == config_js_host or host in (listed or ()):
         logger.debug("dCache names %s as a WebDAV door", host)
         return
+
+    if listed is None:
+        problem = (
+            f"ADA could not get the list of WebDAV doors from dCache (--debug shows why), so it "
+            f"can't check '{host}', and doesn't send it {credentials}."
+        )
+    else:
+        problem = (
+            f"dCache doesn't name '{host}' as one of its WebDAV doors, so ADA doesn't send "
+            f"it {credentials}."
+        )
+    # The most likely ones first, in case there are too many to show. Hosts
+    # with a netrc entry are left out: most have nothing to do with dCache,
+    # and users send error messages to others.
+    for name in api.trusted_doors:
+        trusted.setdefault(name, set())
+    if config_js_host:
+        _add_door(trusted, config_js_door)
+    for name, ports in sorted((listed or {}).items()):
+        trusted.setdefault(name, set()).update(ports)
+    names = [_with_ports(name, ports) for name, ports in trusted.items()]
+    logger.debug("Trusted hosts: %s", ", ".join(names))
+    shown = ", ".join(names[:_MAX_SHOWN_HOSTS])
+    if len(names) > _MAX_SHOWN_HOSTS:
+        shown += f" and {len(names) - _MAX_SHOWN_HOSTS} more (--debug shows all)"
     raise AdaAuthError(
-        f"dCache doesn't name '{host}' as one of its WebDAV doors, so ADA doesn't send "
-        f"it {credentials}. Check the address, or leave the door out, so ADA finds one "
-        f"itself. If the address is right, {fix}"
+        f"{problem}\nTrusted hosts: {shown}.\n"
+        "Check the address, or leave the door out, so ADA finds one itself. "
+        f"If the address is right, {fix}"
     )
 
 
@@ -220,24 +259,41 @@ def _host(url: str) -> str:
     return urlparse(url).hostname or ""
 
 
-def _hosts_from_doors_api(api: DcacheAPI) -> set[str]:
-    """The hosts of all WebDAV doors in the ``/doors`` API.
+def _add_door(hosts: dict[str, set[int]], door: str) -> None:
+    """Add the host and port of a door's URL to a dict of ports per host."""
+    hosts.setdefault(_host(door), set()).add(urlparse(door).port or 443)
+
+
+def _with_ports(host: str, ports: set[int]) -> str:
+    """Describe a host and the ports of its doors, if known."""
+    if not ports:
+        return host
+    return f"{host} (port{'s' if len(ports) > 1 else ''} {', '.join(map(str, sorted(ports)))})"
+
+
+def _hosts_from_doors_api(api: DcacheAPI) -> Optional[dict[str, set[int]]]:
+    """The hosts of all WebDAV doors in the ``/doors`` API, with their ports.
 
     Including those that ADA wouldn't choose itself, e.g. because they
-    only give access to some paths.
+    only give access to some paths. None if dCache doesn't give a list.
     """
     try:
         doors = api.get("doors")
     except Exception as exc:
         logger.debug("Could not get the WebDAV doors from /doors: %s", exc)
-        return set()
+        return None
     if not isinstance(doors, list):
-        return set()
-    return {
-        address.lower()
-        for door in doors if door.get("protocol") == "https"
-        for address in door.get("addresses") or []
-    }
+        logger.debug("Could not get the WebDAV doors from /doors: the answer is not a list")
+        return None
+    hosts: dict[str, set[int]] = {}
+    for door in doors:
+        if door.get("protocol") != "https":
+            continue
+        for address in door.get("addresses") or []:
+            ports = hosts.setdefault(address.lower(), set())
+            if door.get("port"):
+                ports.add(door["port"])
+    return hosts
 
 
 def _door_from_config_js(api: DcacheAPI) -> Optional[str]:
