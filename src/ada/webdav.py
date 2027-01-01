@@ -244,11 +244,12 @@ def check_door(api: DcacheAPI, door: str) -> None:
         trusted.setdefault(name, set()).update(ports)
     names = [_with_ports(name, ports) for name, ports in trusted.items()]
     logger.debug("Trusted hosts: %s", ", ".join(names))
-    shown = ", ".join(names[:_MAX_SHOWN_HOSTS])
+    shown = names[:_MAX_SHOWN_HOSTS]
     if len(names) > _MAX_SHOWN_HOSTS:
-        shown += f" and {len(names) - _MAX_SHOWN_HOSTS} more (--debug shows all)"
+        shown.append(f"and {len(names) - _MAX_SHOWN_HOSTS} more (--debug shows all)")
+    host_list = "\n".join(f"    {line}" for line in shown)
     raise AdaAuthError(
-        f"{problem}\nTrusted hosts: {shown}.\n"
+        f"{problem}\nTrusted hosts:\n{host_list}\n"
         "Check the address, or leave the door out, so ADA finds one itself. "
         f"If the address is right, {fix}"
     )
