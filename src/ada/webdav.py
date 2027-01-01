@@ -132,22 +132,33 @@ def split_door_and_path(target: str) -> tuple[Optional[str], str]:
     ``https://door.example.org/pnfs/data/file`` gives the door
     ``https://door.example.org`` and the path ``/pnfs/data/file``.
 
+    The path is a plain dCache path, not a URL-encoded one. So this
+    doesn't use :mod:`urllib.parse`, which would cut off a file name at a
+    ``;``, ``?`` or ``#``.
+
     Args:
-        target: A dCache path, or a URL.
+        target: A dCache path, or a door followed by a dCache path.
 
     Returns:
         The door, or None for a path without one, and the path.
 
     Raises:
         AdaValidationError: If the door doesn't start with ``https://``:
-            credentials would go over the network unencrypted.
+            credentials would go over the network unencrypted. Or if it
+            has no valid host.
     """
     if "://" not in target:
         return None, target
-    parts = urlparse(target)
-    if parts.scheme != "https":
+    scheme, _, rest = target.partition("://")
+    if scheme.lower() != "https":
         raise AdaValidationError(f"The WebDAV door must start with 'https://': '{target}'.")
-    return f"{parts.scheme}://{parts.netloc}", parts.path or "/"
+    host, slash, path = rest.partition("/")
+    if not host or "?" in host or "#" in host:
+        raise AdaValidationError(
+            f"'{target}' has no valid host name. Give a WebDAV door and a path like this: "
+            "'https://webdav.example.org:2880/pnfs/...'."
+        )
+    return f"https://{host}", slash + path or "/"
 
 
 def check_door(api: DcacheAPI, door: str) -> None:

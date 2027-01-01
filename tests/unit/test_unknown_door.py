@@ -225,7 +225,21 @@ def test_door_without_https(tmp_path, operation, door):
 @pytest.mark.parametrize("target, expected", [
     ("https://door.example.org:2880/data/file", ("https://door.example.org:2880", "/data/file")),
     ("https://door.example.org", ("https://door.example.org", "/")),
+    ("HTTPS://door.example.org/data", ("https://door.example.org", "/data")),
+    # The path is not URL-encoded: these characters are part of the name.
+    ("https://door.example.org/data/a;b.txt", ("https://door.example.org", "/data/a;b.txt")),
+    ("https://door.example.org/data/a#b", ("https://door.example.org", "/data/a#b")),
+    ("https://door.example.org/data/a?b", ("https://door.example.org", "/data/a?b")),
+    ("https://door.example.org/data/a%23b", ("https://door.example.org", "/data/a%23b")),
     ("/data/file", (None, "/data/file")),
 ])
 def test_split_door_and_path(target, expected):
     assert split_door_and_path(target) == expected
+
+
+@pytest.mark.parametrize("target", [
+    "https://", "https:///data/file", "https://door.example.org?x/data", "https://door.example.org#x/data",
+])
+def test_split_door_without_valid_host(target):
+    with pytest.raises(AdaValidationError, match="no valid host name"):
+        split_door_and_path(target)
